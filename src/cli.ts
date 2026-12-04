@@ -86,6 +86,19 @@ Background
                              inset into it, so the back shows only the plate. Their
                              heights are then how far they stand above it
 
+Hanger
+      --hanger               A loop on top, to hang the print (e.g. as an ornament). It's
+                             part of the background plate, or else of the letters it
+                             sits on, and as thick as that part, so it prints flat
+      --hangers <n>          Number of loops, evenly spaced along the top (implies
+                             --hanger)                               [1]
+      --hanger-hole <n>      Hole diameter in mm                     [4]
+      --hanger-width <n>     Width of the ring around the hole in mm [2.5]
+      --hanger-position <p>  center | left | right: where a single loop goes  [center]
+      --hanger-edge <n>      With several loops: mm from the ends of the design to
+                             the centers of the outer loops  [outer radius + 3: 7.5]
+      --hanger-offset <n>    Move the loop(s) right (negative: left) by n mm  [0]
+
 Colors & filaments
       --palette <list>       Your filament colors, in slot order, e.g.
                              "black,white,red,#ffd700". Every color is mapped to
@@ -148,6 +161,8 @@ SVG only
 Examples
   textrude "Hello" -f "Arial Black" -w 2 --connect --flip --printer snapmaker-u1 -o hello.3mf
   textrude "I ❤️ 3D printing 🎉" -f Helvetica --fallback-font ./fonts/twemoji.ttf -w 1.5 --connect -o emoji.3mf
+  textrude "MERRY XMAS" -f "Arial Black" -c red -w 2 --stroke-color white --connect --hanger -o ornament.3mf
+  textrude "MERRY CHRISTMAS" -f "Arial Black" --background green --hangers 2 -o banner.3mf
   textrude "Rainbow" -f "Arial Black" --letter-colors red,orange,gold,green,blue,purple -o rainbow.3mf
   textrude "🦄" -f ./fonts/openmoji.ttf -s 40 --palette white,black,pink,purple -o unicorn.3mf
   textrude $'Hello\\nWorld' --align center -o hello.3mf
@@ -195,6 +210,13 @@ const OPTIONS = {
   'background-height': { type: 'string' },
   'background-filament': { type: 'string' },
   raised: { type: 'boolean' },
+  hanger: { type: 'boolean' },
+  hangers: { type: 'string' },
+  'hanger-edge': { type: 'string' },
+  'hanger-hole': { type: 'string' },
+  'hanger-width': { type: 'string' },
+  'hanger-position': { type: 'string' },
+  'hanger-offset': { type: 'string' },
   palette: { type: 'string' },
   'max-colors': { type: 'string' },
   'bitmap-colors': { type: 'string' },
@@ -423,6 +445,13 @@ function renderOptions(v: Values): TextrudeOptions {
     backgroundPadding: num('background-padding'),
     backgroundRadius: num('background-radius'),
     raised: Boolean(v.raised),
+    hanger: Boolean(v.hanger) || v.hangers != null,
+    hangerCount: num('hangers'),
+    hangerEdge: num('hanger-edge'),
+    hangerHole: num('hanger-hole'),
+    hangerWidth: num('hanger-width'),
+    hangerPosition: choice('hanger-position', ['center', 'left', 'right'] as const),
+    hangerOffset: num('hanger-offset'),
     palette: csv('palette'),
     maxColors: num('max-colors'),
     bitmapColors: num('bitmap-colors'),
