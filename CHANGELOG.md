@@ -1,5 +1,12 @@
 # textrude
 
+## 0.4.0
+
+### Minor Changes
+
+- 9dcac1f: Cookie stamps: `textrude stamp <file.svg>` (`cookieStamp()` in the API) turns an SVG into a cookie stamp with a handle and a matching cookie cutter, as a 3MF (each part its own object) or STL files. The SVG's outermost shape is the outline, and a solid background shape behind the artwork only sets the outline. The design is pressed into the cookie (`--style imprinted`, the default) or left standing on it (`--style embossed`), `--depth` mm deep, mirrored so it reads correctly on the cookie. The handle prints with the stamp face-down in one piece (`--handle attached`), or on its own, plugged into a keyed socket in a stamp printed face-up (`--handle separate`, the default for imprinted designs, so a raised design needs no bridging). Every part prints without supports. Lines and gaps thinner than 1 mm get a warning. SVG input supports paths, basic shapes, transforms, `<use>`, styles, both fill rules, strokes, and clip paths, and leaves out a white page background (like the one Canva exports). The web app has a Stamp tab with a 3D preview.
+- fd7c3df: Hanger loops: `--hanger` (`hanger: true`) puts a ring on top of the design, to hang it, e.g. as a Christmas tree ornament. The ring is fused to the background plate, or else to the outline or letters it sits on, in the same color and as thick, so it prints flat in one piece with no supports. `--hanger-hole` sets the hole's diameter (4 mm), `--hanger-width` the width of the ring (2.5 mm), `--hanger-position center|left|right` where along the top it goes, and `--hanger-offset` moves it sideways. `--hangers <n>` (`hangerCount`) makes several loops, evenly spaced along the top, with the outer ones `--hanger-edge` mm in from the ends (`hangerEdge`, default the loop's outer radius plus 3 mm); if they don't fit, the outer ones move toward the ends, or fewer are made, with a warning. Over a gap between words or a pointed letter, a ring moves over a little to where it can hold on well, and it warns when it can only join at a thin spot. Parts holding a loop have a `hanger` role, and results have a new `hangers` array with each hole's position. The web app has a matching "Hanger loop" section, with the number of loops and their edge padding.
+
 ## 0.3.0
 
 ### Minor Changes
