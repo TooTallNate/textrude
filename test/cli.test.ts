@@ -55,6 +55,23 @@ describe('cli', () => {
     expect((await cli([...args, '--flush', 'sideways'])).code).toBe(1);
   });
 
+  it('adds a hanger loop with --hanger and its options', async () => {
+    const out = path.join(tmp, 'ornament.3mf');
+    const args = ['Noel', '-f', INTER, '--background', 'navy', '--raised', '--text-height', '1', '--hanger', '-q', '-o', out];
+    expect((await cli(args)).code).toBe(0);
+    const meshes = checkMeshes(fs.readFileSync(out));
+    expect(meshes.map((m) => m.name.split(' ')[0]).sort()).toEqual(['background+hanger', 'text']);
+    expect(meshes.every((m) => m.badEdges === 0)).toBe(true);
+    const depth = (svg: string) => Number(svg.match(/height="([\d.]+)mm"/)![1]);
+    const plain = (await cli(['Noel', '-f', INTER, '-w', '1', '--connect', '-q'])).stdout;
+    const small = (await cli(['Noel', '-f', INTER, '-w', '1', '--connect', '--hanger', '-q'])).stdout;
+    const big = (await cli(['Noel', '-f', INTER, '-w', '1', '--connect', '--hanger', '--hanger-hole', '6', '--hanger-width', '3', '--hanger-position', 'l', '--hanger-offset', '2', '-q'])).stdout;
+    expect(depth(small)).toBeGreaterThan(depth(plain));
+    expect(depth(big)).toBeGreaterThan(depth(small));
+    expect((await cli(['Noel', '-f', INTER, '--hanger', '--hanger-position', 'top', '-q'])).code).toBe(1);
+    expect((await cli(['Noel', '-f', INTER, '--hanger', '--hanger-hole', 'big', '-q'])).code).toBe(1);
+  });
+
   it('reads text from stdin, with newlines and ANSI colors', async () => {
     const { code, stdout } = await cli(['-f', INTER, '-q'], '\x1b[31mRed\n\x1b[34mBlue\n');
     expect(code).toBe(0);

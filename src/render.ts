@@ -8,6 +8,7 @@ import {
   JoinType, SCALE, area, bbox, clean, components, difference, intersection, makeBridges, offset, roundedRect, union,
   type BridgePlacement,
 } from './geometry.js';
+import { placeHanger, type HangerPosition } from './hanger.js';
 import type { Shape } from './types.js';
 import { parseColor, toHex, lab, nearestIndex, reduceColors, type RGB } from './colors.js';
 import { parseAnsi } from './ansi.js';
@@ -18,7 +19,7 @@ import { PRINTERS, projectSettings, type PrinterProfile } from './printers.js';
 import { TextrudeError } from './errors.js';
 
 /** What a part of the design is. */
-export type Role = 'text' | 'color' | 'stroke' | 'bridge' | 'background';
+export type Role = 'text' | 'color' | 'stroke' | 'bridge' | 'background' | 'hanger';
 
 export type LogLevel = 'info' | 'note' | 'success' | 'warn' | 'detail';
 
@@ -105,6 +106,21 @@ export interface TextrudeOptions {
    */
   raised?: boolean;
 
+  // Hanger
+  /**
+   * A loop on top of the design, to hang it (e.g. as a Christmas tree ornament). It's part of the
+   * background plate, or else of the letters it sits on, as tall as that part.
+   */
+  hanger?: boolean;
+  /** Hole diameter (mm). Default 4. */
+  hangerHole?: number;
+  /** Width of the ring around the hole (mm). Default 2.5. */
+  hangerWidth?: number;
+  /** Where the loop goes along the top: "center" (default), "left", or "right". */
+  hangerPosition?: HangerPosition;
+  /** Move the loop right (or left, if negative) by this much (mm). Default 0. */
+  hangerOffset?: number;
+
   // Colors
   /** Filament colors in slot order: every color is mapped to the nearest. */
   palette?: string[];
@@ -184,6 +200,11 @@ export interface TextrudeResult {
   parts: Part[];
   /** Set when pieces were bridged together. */
   bridged: { islands: number; bridges: number; remaining: number } | null;
+  /**
+   * Set with `hanger`: the center of the loop's hole (mm, from the design's left and top edges),
+   * the hole's diameter, and how wide the loop joins the design (mm).
+   */
+  hanger: { x: number; y: number; hole: number; joint: number } | null;
   /** Overall size (mm). */
   width: number;
   depth: number;
@@ -360,6 +381,8 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     stroke: options.strokeHeight ?? baseHeight,
     bridge: options.bridgeHeight ?? baseHeight,
     background: options.backgroundHeight ?? baseHeight,
+    // (The hanger is part of another part, and takes its height.)
+    hanger: baseHeight,
   };
   const raised = Boolean(options.raised && backgroundColor);
   if (options.raised && !backgroundColor) log('note', 'raised only applies with a background, so it is ignored');
@@ -435,6 +458,8 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
 
   let connected: Shape | null = null;
   let bridged: TextrudeResult['bridged'] = null;
+  // The design before bridges and the background, which a hanger can hold on to.
+  const design = options.hanger ? union(...layers.map((l) => l.shape)) : null;
   if (backgroundColor) {
     // A (rounded) plate behind everything, which also holds all the pieces together.
     const all = union(...layers.map((l) => l.shape));
@@ -488,6 +513,37 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
       bridged = { islands, bridges: count, remaining };
       log('success', `connected ${islands} pieces with ${count} bridge${count === 1 ? '' : 's'}`);
       if (remaining > 1) log('warn', `${remaining} separate pieces remain`);
+    }
+  }
+
+  // Hanger: a ring on top, fused to the plate, or else to the part it sits on (taking its color
+  // and height, so it prints flat with that part).
+  let hanger: (Omit<NonNullable<TextrudeResult['hanger']>, 'x' | 'y'> & { cx: number; cy: number }) | null = null;
+  if (design) {
+    const hole = options.hangerHole ?? 4;
+    const ringWidth = options.hangerWidth ?? 2.5;
+    const position = options.hangerPosition ?? 'center';
+    const offsetX = options.hangerOffset ?? 0;
+    if (!(hole > 0)) throw new TextrudeError('hangerHole must be a positive number');
+    if (!(ringWidth > 0)) throw new TextrudeError('hangerWidth must be a positive number');
+    if (!['center', 'left', 'right'].includes(position)) throw new TextrudeError('hangerPosition must be one of: center, left, right');
+    if (!Number.isFinite(offsetX)) throw new TextrudeError('hangerOffset must be a number');
+    const body = connected ?? union(...layers.map((l) => l.shape));
+    const placed = placeHanger(body, { hole, width: ringWidth, position, offset: offsetX, tolerance }, backgroundColor ? body : design);
+    const overlap = (l: Layer) => Math.abs(area(intersection(l.shape, placed.outer)));
+    const target = backgroundColor
+      ? layers.find((l) => (l.roles ?? [l.role]).includes('background'))!
+      : [...layers].sort((a, b) => Number(a.role === 'color') - Number(b.role === 'color') || overlap(b) - overlap(a))[0]!;
+    const others = layers.filter((l) => l !== target).flatMap((l) => l.shape);
+    target.shape = clean(difference(union(target.shape, placed.ring), others), minArea);
+    target.roles = [...(target.roles ?? [target.role]), 'hanger'];
+    if (connected) connected = union(connected, placed.ring);
+    hanger = { cx: placed.x, cy: placed.y, hole, joint: placed.joint };
+    if (placed.joint < ringWidth) {
+      log('warn', `the hanger only joins the design at a thin spot (${placed.joint.toFixed(1)} mm wide): try moving it along the top, or adding a background`);
+    }
+    if (!backgroundColor && components(union(body, placed.ring)).length > 1) {
+      log('note', 'the hanger only holds the piece it sits on: connect the pieces (or add a background) to hang the whole design');
     }
   }
 
@@ -559,6 +615,12 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     fonts: used,
     parts,
     bridged,
+    hanger: hanger && {
+      x: +(hanger.cx - box.minX / SCALE).toFixed(3),
+      y: +(hanger.cy - box.minY / SCALE).toFixed(3),
+      hole: hanger.hole,
+      joint: +hanger.joint.toFixed(3),
+    },
     width: (box.maxX - box.minX) / SCALE,
     depth: (box.maxY - box.minY) / SCALE,
     height: Math.max(...parts.map((p) => p.z + p.height)),

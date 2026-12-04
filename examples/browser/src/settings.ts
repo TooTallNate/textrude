@@ -40,6 +40,13 @@ export interface TextSettings {
   /** Text and outline on top of the plate, instead of inset into it. */
   raised: boolean;
 
+  /** A loop on top, to hang the print (e.g. as an ornament). */
+  hanger: boolean;
+  hangerHole: number;
+  hangerWidth: number;
+  hangerPosition: 'center' | 'left' | 'right';
+  hangerOffset: number;
+
   height: number;
   textHeight: number | null;
   strokeHeight: number | null;
@@ -95,6 +102,12 @@ export const DEFAULT_TEXT: TextSettings = {
   backgroundRadius: 3,
   raised: false,
 
+  hanger: false,
+  hangerHole: 4,
+  hangerWidth: 2.5,
+  hangerPosition: 'center',
+  hangerOffset: 0,
+
   height: 2,
   textHeight: null,
   strokeHeight: null,
@@ -138,6 +151,11 @@ export function renderOptions(t: TextSettings, s: Settings, style: { bold: boole
     backgroundPadding: t.backgroundPadding ?? undefined,
     backgroundRadius: t.backgroundRadius,
     raised: t.background && t.raised,
+    hanger: t.hanger,
+    hangerHole: t.hangerHole,
+    hangerWidth: t.hangerWidth,
+    hangerPosition: t.hangerPosition,
+    hangerOffset: t.hangerOffset,
     height: t.height,
     textHeight: t.textHeight ?? undefined,
     strokeHeight: t.strokeHeight ?? undefined,
@@ -172,6 +190,10 @@ const CLI_DEFAULTS = {
   strokeJoin: 'round',
   bridgePlacement: 'auto',
   backgroundRadius: 0,
+  hangerHole: 4,
+  hangerWidth: 2.5,
+  hangerPosition: 'center',
+  hangerOffset: 0,
   height: 2,
   gap: 5,
 } as const;
@@ -223,6 +245,13 @@ function textConfig(t: TextSettings, ctx: FontContext): Config {
     if (t.bridgeColor != null) o.bridgeColor = t.bridgeColor;
     if (t.bridgePlacement !== CLI_DEFAULTS.bridgePlacement) o.bridgePlacement = t.bridgePlacement;
   }
+  if (t.hanger) {
+    o.hanger = true;
+    if (t.hangerHole !== CLI_DEFAULTS.hangerHole) o.hangerHole = t.hangerHole;
+    if (t.hangerWidth !== CLI_DEFAULTS.hangerWidth) o.hangerWidth = t.hangerWidth;
+    if (t.hangerPosition !== CLI_DEFAULTS.hangerPosition) o.hangerPosition = t.hangerPosition;
+    if (t.hangerOffset !== CLI_DEFAULTS.hangerOffset) o.hangerOffset = t.hangerOffset;
+  }
   if (t.height !== CLI_DEFAULTS.height) o.height = t.height;
   if (t.textHeight != null) o.textHeight = t.textHeight;
   if (t.strokeWidth > 0 && t.strokeHeight != null) o.strokeHeight = t.strokeHeight;
@@ -266,7 +295,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const TEXT_KEYS = new Set([
   'text', 'font', 'bold', 'italic', 'underline', 'strikethrough', 'size', 'color', 'letterColors', 'align', 'lineSpacing',
   'letterSpacing', 'strokeWidth', 'strokeColor', 'strokeAlign', 'strokeJoin', 'connect', 'bridgeWidth', 'bridgeColor', 'bridgePlacement', 'background',
-  'backgroundPadding', 'backgroundRadius', 'raised', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
+  'backgroundPadding', 'backgroundRadius', 'raised', 'hanger', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
   // Read from the top level, but the CLI also allows them per text.
   'fallbackFont', 'maxColors',
 ]);
@@ -357,6 +386,7 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
         case 'strikethrough':
         case 'connect':
         case 'raised':
+        case 'hanger':
           t[key] = bool(v) || (key === 'italic' && t.italic);
           break;
         case 'size':
@@ -364,12 +394,15 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
         case 'strokeWidth':
         case 'backgroundRadius':
         case 'letterSpacing':
+        case 'hangerOffset':
         case 'lineSpacing': {
-          const n = num(key, v, key === 'letterSpacing' ? -Infinity : 0);
+          const n = num(key, v, key === 'letterSpacing' || key === 'hangerOffset' ? -Infinity : 0);
           if (n != null) t[key] = n;
           break;
         }
         case 'bridgeWidth':
+        case 'hangerHole':
+        case 'hangerWidth':
         case 'backgroundPadding':
         case 'textHeight':
         case 'strokeHeight':
@@ -419,6 +452,9 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
           break;
         case 'bridgePlacement':
           t.bridgePlacement = choice(key, v, ['auto', 'top', 'middle', 'bottom'] as const) ?? t.bridgePlacement;
+          break;
+        case 'hangerPosition':
+          t.hangerPosition = choice(key, v, ['center', 'left', 'right'] as const) ?? t.hangerPosition;
           break;
       }
     }

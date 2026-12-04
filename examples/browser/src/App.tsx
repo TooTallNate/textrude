@@ -22,7 +22,7 @@ const FONT_FILE = /\.(ttf|otf|ttc|otc|woff2?|zip)$/i;
 // A BMFont bitmap font is a .fnt plus its page images; picked together, they're zipped into one font.
 const BMFONT_FILE = /\.fnt$/i;
 const BMFONT_PAGE = /\.(png|tga)$/i;
-const ROLE_LABELS: Record<string, string> = { text: 'Text', color: 'Emoji', stroke: 'Outline', bridge: 'Bridges', background: 'Background' };
+const ROLE_LABELS: Record<string, string> = { text: 'Text', color: 'Emoji', stroke: 'Outline', bridge: 'Bridges', background: 'Background', hanger: 'Hanger' };
 
 const fontValue = (f: FontRef) =>
   f.kind === 'bundled' ? `bundled:${f.name}` : f.kind === 'local' ? `local:${f.family}` : f.kind === 'upload' ? `upload:${f.id}` : `url:${f.url}`;
@@ -643,6 +643,34 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
               <Row label="Bridge color" hint="Bridges in their own color become a separate part (filament)">
                 <ColorInput value={t.bridgeColor} onChange={(v) => setT('bridgeColor', v)} />
               </Row>
+            )}
+          </Section>
+
+          <Section title="Hanger loop" right={<Switch checked={t.hanger} onChange={(v) => setT('hanger', v)} label="Hanger loop" />}>
+            {!t.hanger && <p className="text-xs leading-relaxed text-zinc-500">A loop on top, to hang the print, e.g. as a Christmas tree ornament.</p>}
+            {t.hanger && (
+              <>
+                <Row label="Hole" hint="The hole's diameter: big enough for an ornament hook or a ribbon">
+                  <Slider value={t.hangerHole} onChange={(v) => setT('hangerHole', v)} min={1} max={12} step={0.5} unit="mm" />
+                </Row>
+                <Row label="Ring width" hint="How thick the ring around the hole is">
+                  <Slider value={t.hangerWidth} onChange={(v) => setT('hangerWidth', v)} min={1} max={8} step={0.5} unit="mm" />
+                </Row>
+                <Row label="Position" hint="Where the loop goes along the top. It moves over a little if it would only catch a corner or a gap between letters">
+                  <Segmented
+                    value={t.hangerPosition}
+                    onChange={(v) => setT('hangerPosition', v)}
+                    options={[
+                      { value: 'left', label: 'Left' },
+                      { value: 'center', label: 'Center' },
+                      { value: 'right', label: 'Right' },
+                    ]}
+                  />
+                </Row>
+                <Row label="Offset" hint="Move the loop right (or left)">
+                  <Slider value={t.hangerOffset} onChange={(v) => setT('hangerOffset', v)} min={-40} max={40} step={0.5} unit="mm" />
+                </Row>
+              </>
             )}
           </Section>
 

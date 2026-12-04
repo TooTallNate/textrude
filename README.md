@@ -49,6 +49,7 @@ The Snapmaker U1 has 4 toolheads. textrude warns if a design needs more, and `--
   - With a background, the stroke defaults to the background color, so it blends into the plate as one part.
   - Pass `--stroke-color` for a separately colored outline.
   - `--raised` puts the text (and outline) on top of the plate instead of inset into it, so the back of the print shows only the plate. `--text-height` and `--stroke-height` are then how far they stand above it.
+- **`--hanger`** adds a loop on top, to hang the print: a Christmas tree ornament, a keychain, a door sign (see [Hanger loops](#hanger-loops)).
 - **Bold, italic, underline, strikethrough.** Real font faces or variable-font axes are used when available, and synthesized otherwise.
 - **`--flip`** to print face-down, so the visible side is the smooth surface that touched the build plate. `--flush` picks which side stays flat when parts have different heights (see [Heights](#heights)).
 - **Multiple texts** (`-t Alice -t Bob`) become separate objects on one plate, spaced apart so they print separately.
@@ -279,6 +280,21 @@ textrude stamp heart.svg -o heart.stl   # heart-stamp.stl, heart-handle.stl, hea
 - **Warnings** for lines and gaps thinner than `--min-feature` (1 mm), which dough can't hold.
 
 The JavaScript API is `cookieStamp(svg, options)`, which returns the parts' meshes and `to3MF()` / `toSTL()`. The browser demo has a **Stamp** tab.
+
+## Hanger loops
+
+`--hanger` puts a ring on top of the design, so you can hang it, e.g. as a Christmas tree ornament:
+
+```sh
+textrude "MERRY XMAS" -f "Arial Black" -c red -w 2 --stroke-color white --connect --hanger -o ornament.3mf
+textrude Ethan -f "Arial Black" -c white --background '#b91c1c' --background-radius 999 --raised --hanger -o ethan.3mf
+```
+
+- The ring is fused to the design, so it prints as one piece. It's part of the background plate, or else of the outline or letters it sits on: the same color (filament), and as thick, so it prints flat with no supports.
+- The hole sits just above the design, so it stays clear. `--hanger-hole` sets its diameter (4 mm), and `--hanger-width` the width of the ring around it (2.5 mm).
+- `--hanger-position center|left|right` picks where along the top it goes (`center`), and `--hanger-offset` moves it right (or left, if negative) by that many mm.
+- Over a gap between words, or a pointed or short letter, the ring moves over a little, to the nearest place where it can hold on well (like the stem of the h in "Ethan"). It warns when it can only join at a thin spot.
+- Without `--background`, use `--connect` (or an outline that joins the letters) so the whole design hangs from the ring, not just the letter it's on. textrude reminds you when pieces are left separate.
 
 ## Multiple texts
 

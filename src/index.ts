@@ -38,3 +38,4 @@ export type { SvgOptions } from './svg.js';
 export type { PngOptions } from './raster.js';
 export type { Shape, Path, Point } from './types.js';
 export type { BridgePlacement } from './geometry.js';
+export type { HangerPosition } from './hanger.js';
