@@ -69,6 +69,12 @@ describe('cli', () => {
     expect(depth(small)).toBeGreaterThan(depth(plain));
     expect(depth(big)).toBeGreaterThan(depth(small));
     expect((await cli(['Noel', '-f', INTER, '--hanger', '--hanger-position', 'top', '-q'])).code).toBe(1);
+    // --hangers alone turns the loops on.
+    const two = path.join(tmp, 'two.svg');
+    expect((await cli(['Noel', '-f', INTER, '--background', 'navy', '--hangers', '2', '--hanger-edge', '10', '-q', '-o', two])).code).toBe(0);
+    expect(depth(fs.readFileSync(two, 'utf8'))).toBeGreaterThan(depth((await cli(['Noel', '-f', INTER, '--background', 'navy', '-q'])).stdout));
+    expect((await cli(['Noel', '-f', INTER, '--hangers', 'two', '-q'])).code).toBe(1);
+    expect((await cli(['Noel', '-f', INTER, '--hangers', '0', '-q'])).code).toBe(1);
     expect((await cli(['Noel', '-f', INTER, '--hanger', '--hanger-hole', 'big', '-q'])).code).toBe(1);
   });
 

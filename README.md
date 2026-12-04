@@ -288,12 +288,14 @@ The JavaScript API is `cookieStamp(svg, options)`, which returns the parts' mesh
 ```sh
 textrude "MERRY XMAS" -f "Arial Black" -c red -w 2 --stroke-color white --connect --hanger -o ornament.3mf
 textrude Ethan -f "Arial Black" -c white --background '#b91c1c' --background-radius 999 --raised --hanger -o ethan.3mf
+textrude "MERRY CHRISTMAS" -f "Arial Black" -c white --background '#15803d' --raised --hangers 3 -o banner.3mf
 ```
 
 - The ring is fused to the design, so it prints as one piece. It's part of the background plate, or else of the outline or letters it sits on: the same color (filament), and as thick, so it prints flat with no supports.
 - The hole sits just above the design, so it stays clear. `--hanger-hole` sets its diameter (4 mm), and `--hanger-width` the width of the ring around it (2.5 mm).
 - `--hanger-position center|left|right` picks where along the top it goes (`center`), and `--hanger-offset` moves it right (or left, if negative) by that many mm.
-- Over a gap between words, or a pointed or short letter, the ring moves over a little, to the nearest place where it can hold on well (like the stem of the h in "Ethan"). It warns when it can only join at a thin spot.
+- `--hangers <n>` makes several loops (it also turns them on), evenly spaced along the top, e.g. for a banner. The outermost loops' centers are `--hanger-edge` mm in from the ends of the design (default: the loop's outer radius plus 3 mm, so 7.5 mm with the default sizes), and `--hanger-offset` shifts them all. `--hanger-position` only applies to a single loop. If the loops don't fit that far in, the outer ones move closer to the ends, and if they still don't fit (they stay at least 1 mm apart), you get as many as fit, with a warning.
+- Over a gap between words, or a pointed or short letter, each ring moves over a little (staying clear of its neighbors), to the nearest place where it can hold on well (like the stem of the h in "Ethan"). It warns when it can only join at a thin spot.
 - Without `--background`, use `--connect` (or an outline that joins the letters) so the whole design hangs from the ring, not just the letter it's on. textrude reminds you when pieces are left separate.
 
 ## Multiple texts

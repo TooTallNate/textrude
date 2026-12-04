@@ -650,12 +650,27 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
             {!t.hanger && <p className="text-xs leading-relaxed text-zinc-500">A loop on top, to hang the print, e.g. as a Christmas tree ornament.</p>}
             {t.hanger && (
               <>
+                <Row label="Loops" hint="How many loops, evenly spaced along the top">
+                  <NumberInput value={t.hangerCount} onChange={(v) => setT('hangerCount', Math.max(1, Math.round(v ?? 1)))} min={1} max={12} step={1} />
+                </Row>
+                {t.hangerCount > 1 && (
+                  <Row label="Edge padding" hint="Distance from the ends of the design to the centers of the outer loops">
+                    <NumberInput
+                      value={t.hangerEdge}
+                      onChange={(v) => setT('hangerEdge', v)}
+                      nullable
+                      placeholder={String(+(t.hangerHole / 2 + t.hangerWidth + 3).toFixed(2))}
+                      unit="mm"
+                    />
+                  </Row>
+                )}
                 <Row label="Hole" hint="The hole's diameter: big enough for an ornament hook or a ribbon">
                   <Slider value={t.hangerHole} onChange={(v) => setT('hangerHole', v)} min={1} max={12} step={0.5} unit="mm" />
                 </Row>
                 <Row label="Ring width" hint="How thick the ring around the hole is">
                   <Slider value={t.hangerWidth} onChange={(v) => setT('hangerWidth', v)} min={1} max={8} step={0.5} unit="mm" />
                 </Row>
+                {t.hangerCount === 1 && (
                 <Row label="Position" hint="Where the loop goes along the top. It moves over a little if it would only catch a corner or a gap between letters">
                   <Segmented
                     value={t.hangerPosition}
@@ -667,7 +682,8 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
                     ]}
                   />
                 </Row>
-                <Row label="Offset" hint="Move the loop right (or left)">
+                )}
+                <Row label="Offset" hint={t.hangerCount > 1 ? 'Move the loops right (or left)' : 'Move the loop right (or left)'}>
                   <Slider value={t.hangerOffset} onChange={(v) => setT('hangerOffset', v)} min={-40} max={40} step={0.5} unit="mm" />
                 </Row>
               </>

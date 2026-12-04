@@ -42,9 +42,13 @@ export interface TextSettings {
 
   /** A loop on top, to hang the print (e.g. as an ornament). */
   hanger: boolean;
+  /** Number of loops, evenly spaced. */
+  hangerCount: number;
   hangerHole: number;
   hangerWidth: number;
   hangerPosition: 'center' | 'left' | 'right';
+  /** With several loops: mm from the ends to the outer loops' centers (null: the default). */
+  hangerEdge: number | null;
   hangerOffset: number;
 
   height: number;
@@ -103,9 +107,11 @@ export const DEFAULT_TEXT: TextSettings = {
   raised: false,
 
   hanger: false,
+  hangerCount: 1,
   hangerHole: 4,
   hangerWidth: 2.5,
   hangerPosition: 'center',
+  hangerEdge: null,
   hangerOffset: 0,
 
   height: 2,
@@ -152,9 +158,12 @@ export function renderOptions(t: TextSettings, s: Settings, style: { bold: boole
     backgroundRadius: t.backgroundRadius,
     raised: t.background && t.raised,
     hanger: t.hanger,
+    hangerCount: t.hanger ? t.hangerCount : undefined,
     hangerHole: t.hangerHole,
     hangerWidth: t.hangerWidth,
-    hangerPosition: t.hangerPosition,
+    // (Several loops are spread along the whole top.)
+    hangerPosition: t.hangerCount === 1 ? t.hangerPosition : undefined,
+    hangerEdge: t.hangerEdge ?? undefined,
     hangerOffset: t.hangerOffset,
     height: t.height,
     textHeight: t.textHeight ?? undefined,
@@ -190,6 +199,7 @@ const CLI_DEFAULTS = {
   strokeJoin: 'round',
   bridgePlacement: 'auto',
   backgroundRadius: 0,
+  hangers: 1,
   hangerHole: 4,
   hangerWidth: 2.5,
   hangerPosition: 'center',
@@ -247,9 +257,11 @@ function textConfig(t: TextSettings, ctx: FontContext): Config {
   }
   if (t.hanger) {
     o.hanger = true;
+    if (t.hangerCount !== CLI_DEFAULTS.hangers) o.hangers = t.hangerCount;
+    if (t.hangerCount > 1 && t.hangerEdge != null) o.hangerEdge = t.hangerEdge;
     if (t.hangerHole !== CLI_DEFAULTS.hangerHole) o.hangerHole = t.hangerHole;
     if (t.hangerWidth !== CLI_DEFAULTS.hangerWidth) o.hangerWidth = t.hangerWidth;
-    if (t.hangerPosition !== CLI_DEFAULTS.hangerPosition) o.hangerPosition = t.hangerPosition;
+    if (t.hangerCount === 1 && t.hangerPosition !== CLI_DEFAULTS.hangerPosition) o.hangerPosition = t.hangerPosition;
     if (t.hangerOffset !== CLI_DEFAULTS.hangerOffset) o.hangerOffset = t.hangerOffset;
   }
   if (t.height !== CLI_DEFAULTS.height) o.height = t.height;
@@ -295,7 +307,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const TEXT_KEYS = new Set([
   'text', 'font', 'bold', 'italic', 'underline', 'strikethrough', 'size', 'color', 'letterColors', 'align', 'lineSpacing',
   'letterSpacing', 'strokeWidth', 'strokeColor', 'strokeAlign', 'strokeJoin', 'connect', 'bridgeWidth', 'bridgeColor', 'bridgePlacement', 'background',
-  'backgroundPadding', 'backgroundRadius', 'raised', 'hanger', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
+  'backgroundPadding', 'backgroundRadius', 'raised', 'hanger', 'hangers', 'hangerEdge', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
   // Read from the top level, but the CLI also allows them per text.
   'fallbackFont', 'maxColors',
 ]);
@@ -453,6 +465,19 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
         case 'bridgePlacement':
           t.bridgePlacement = choice(key, v, ['auto', 'top', 'middle', 'bottom'] as const) ?? t.bridgePlacement;
           break;
+        case 'hangers': {
+          const n = num(key, v, 1);
+          if (n != null) {
+            t.hangerCount = Math.round(n);
+            t.hanger = true;
+          }
+          break;
+        }
+        case 'hangerEdge': {
+          const n = num(key, v);
+          if (n != null) t.hangerEdge = n;
+          break;
+        }
         case 'hangerPosition':
           t.hangerPosition = choice(key, v, ['center', 'left', 'right'] as const) ?? t.hangerPosition;
           break;
