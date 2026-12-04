@@ -131,6 +131,33 @@ describe('svg parsing', () => {
     expect(svg.shapes.map((s) => mmBox(s.shape).minX)).toEqual([5, 30]);
   });
 
+  it('applies clip paths', () => {
+    const clip = '<defs><clipPath id="c"><rect width="50" height="100"/></clipPath></defs>';
+    // Half of a 40×40 square, on the shape itself or on its group.
+    expect(svgArea(`${clip}<rect x="30" y="30" width="40" height="40" clip-path="url(#c)"/>`)).toBeCloseTo(800, 3);
+    expect(svgArea(`${clip}<g clip-path="url(#c)"><rect x="30" y="30" width="40" height="40"/></g>`)).toBeCloseTo(800, 3);
+    // Strokes are clipped too, and the clip is in the referencing element's user space.
+    expect(svgArea(`${clip}<line x1="0" y1="10" x2="100" y2="10" stroke="#000" stroke-width="2" clip-path="url(#c)"/>`)).toBeCloseTo(100, 1);
+    expect(svgArea(`${clip}<rect x="15" y="15" width="20" height="20" transform="scale(2)" clip-path="url(#c)"/>`)).toBeCloseTo(1600, 3);
+    expect(parseSvg(svgDoc(`${clip}<rect width="10" height="10" clip-path="url(#c)"/>`)).warnings).toEqual([]);
+    expect(parseSvg(svgDoc('<rect width="10" height="10" mask="url(#m)"/>')).warnings.join('\n')).toMatch(/masks are ignored/);
+  });
+
+  it('leaves out a white page background', () => {
+    // Like Canva's export: white rects bigger than the page, behind line art.
+    const page = '<rect x="-10" y="-10" width="120" height="120" fill="#ffffff"/>';
+    const art = '<circle cx="50" cy="50" r="20" fill="none" stroke="#000" stroke-width="2"/>';
+    const svg = parseSvg(svgDoc(page + page + art));
+    expect(svg.shapes).toHaveLength(1);
+    expect(mmBox(svg.shapes[0]!.shape).minX).toBeCloseTo(29, 1);
+    // Colored, or not covering the page, or in front: kept.
+    expect(parseSvg(svgDoc('<rect width="100" height="100" fill="#eee"/>' + art)).shapes).toHaveLength(2);
+    expect(parseSvg(svgDoc('<rect width="90" height="100" fill="white"/>' + art)).shapes).toHaveLength(2);
+    expect(parseSvg(svgDoc(art + page)).shapes).toHaveLength(2);
+    // A white page on its own is the design.
+    expect(parseSvg(svgDoc(page)).shapes).toHaveLength(1);
+  });
+
   it('warns about text and images', () => {
     const svg = parseSvg(svgDoc('<rect width="10" height="10"/><text x="0" y="20">Hello</text><image href="a.png"/>'));
     expect(svg.warnings.join('\n')).toMatch(/convert text to outlines/);

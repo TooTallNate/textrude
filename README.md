@@ -265,7 +265,7 @@ textrude stamp logo.svg --style embossed --size 70 -o logo.3mf
 textrude stamp heart.svg -o heart.stl   # heart-stamp.stl, heart-handle.stl, heart-cutter.stl
 ```
 
-- **Outline and design**: the SVG's outermost shape (all its shapes merged, holes filled in) is the outline of the stamp and the cutter. If one element covers that whole outline with a solid fill, like a filled circle behind the artwork, it only sets the outline and every other element is the design. Otherwise everything is the design: a border drawn as a stroked circle stays on the stamp, and artwork that is its own silhouette gets a 3 mm `--margin` around it. Colors don't matter.
+- **Outline and design**: the SVG's outermost shape (all its shapes merged, holes filled in) is the outline of the stamp and the cutter. If one element covers that whole outline with a solid fill, like a filled circle behind the artwork, it only sets the outline and every other element is the design. Otherwise everything is the design: a border drawn as a stroked circle stays on the stamp, and artwork that is its own silhouette gets a 3 mm `--margin` around it. Colors don't matter, except that solid white shapes covering the whole page behind everything else (like the page background Canva exports) are left out.
 - **Style**: `--style imprinted` (the default) presses the design into the cookie, so it's raised on the stamp. `--style embossed` leaves the design standing up on the cookie, so it's recessed into the stamp. `--depth` sets how far (1.8 mm).
 - **Mirrored**: the design is mirrored on the stamp's face, so it reads correctly on the cookie.
 - **Size**: `--size` is the stamp's width or height, whichever is larger. By default it's the SVG's own size when its width and height are in mm, cm, in, pt, or pc, and 60 mm otherwise.
@@ -276,7 +276,7 @@ textrude stamp heart.svg -o heart.stl   # heart-stamp.stl, heart-handle.stl, hea
   - The knob only overhangs at 45°, so every part prints without supports. Its size scales with the stamp (`--handle-height`, `--knob-diameter`, `--stem-diameter`).
 - **Cutter**: the outline grown by `--clearance` (0.5 mm), so the stamp fits inside it. It's `--cutter-height` tall (14 mm) with a `--cutter-wall` cutting edge (1 mm, twice that lower down), printed rim-down on a 5 mm × 2.5 mm rim (`--rim-width`, `--rim-height`). `--no-cutter` skips it.
 - **Output**: a 3MF has every part as its own object, side by side. STL output writes one file per part, or just one with `--part stamp|handle|cutter`.
-- **SVG support**: paths (every command, including arcs), rect, circle, ellipse, line, polyline, and polygon; groups and `<use>` with transforms; styles from attributes, `style=""`, and simple `<style>` rules; both fill rules; and strokes, which become shapes. Text has to be converted to outlines first (textrude warns about it), and images, clip paths, and masks are ignored.
+- **SVG support**: paths (every command, including arcs), rect, circle, ellipse, line, polyline, and polygon; groups and `<use>` with transforms; styles from attributes, `style=""`, and simple `<style>` rules; both fill rules; strokes, which become shapes; and clip paths. Text has to be converted to outlines first (textrude warns about it), and images and masks are ignored.
 - **Warnings** for lines and gaps thinner than `--min-feature` (1 mm), which dough can't hold.
 
 The JavaScript API is `cookieStamp(svg, options)`, which returns the parts' meshes and `to3MF()` / `toSTL()`. The browser demo has a **Stamp** tab.

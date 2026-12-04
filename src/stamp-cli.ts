@@ -16,7 +16,8 @@ The SVG's outermost shape is the outline of the stamp and the cutter: all its sh
 with holes filled in. If one element covers that whole outline with a solid fill (a background,
 like a filled circle behind the artwork), it only sets the outline and every other element is
 the design. Otherwise everything is the design, and the outline gets a --margin around it.
-Text must be converted to outlines (paths) first. Colors don't matter.
+Text must be converted to outlines (paths) first. Colors don't matter, except that a white
+page background (like Canva's) is left out.
 
 Stamp
       --style <s>            imprinted: the design is pressed into the cookie (raised on

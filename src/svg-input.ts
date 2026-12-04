@@ -6,7 +6,7 @@
  * root's width/height and viewBox.
  */
 import ClipperLib from 'clipper-lib';
-import { SCALE, Clipper, ClipperOffset, ClipType, EndType, JoinType, PolyFillType, PolyType, union } from './geometry.js';
+import { SCALE, Clipper, ClipperOffset, ClipType, EndType, JoinType, PolyFillType, PolyType, area, difference, intersection, union } from './geometry.js';
 import type { Path, Shape } from './types.js';
 import { flattenSubpaths, type PathCommand } from './outline.js';
 import { parseXml, type XmlElement } from './xml.js';
@@ -311,6 +311,7 @@ const PROPS: Record<string, boolean> = {
   fill: true,
   'fill-rule': true,
   'fill-opacity': true,
+  'clip-rule': true,
   stroke: true,
   'stroke-width': true,
   'stroke-linejoin': true,
@@ -318,6 +319,8 @@ const PROPS: Record<string, boolean> = {
   'stroke-miterlimit': true,
   'stroke-opacity': true,
   visibility: true,
+  'clip-path': false,
+  mask: false,
   display: false,
   opacity: false,
 };
@@ -377,7 +380,13 @@ interface DrawItem {
   fill: boolean;
   evenOdd: boolean;
   stroke: { width: number; join: ClipperLib.JoinType; cap: ClipperLib.EndType; miter: number } | null;
+  /** Whether it's painted solid white (an invisible page background, if it covers the page). */
+  white: boolean;
+  /** The clip paths it's inside of: it's only drawn where all of them cover. */
+  clips: DrawItem[][];
 }
+
+const WHITE = /^(?:white|#fff(?:fff)?|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)|rgb\(\s*100%\s*,\s*100%\s*,\s*100%\s*\))$/i;
 
 /**
  * Parse an SVG document into filled shapes, in mm (Y down, like the SVG). See {@link ParsedSvg}.
@@ -449,8 +458,31 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
     return out;
   };
 
+  /** Where shapes go: the drawing, or a clip path's geometry (where fill and stroke don't matter). */
+  interface Context {
+    out: DrawItem[];
+    clips: DrawItem[][];
+    clip: boolean;
+  }
   const items: DrawItem[] = [];
-  const visit = (el: XmlElement, parent: Matrix, inherited: Style, depth: number) => {
+
+  /** A clip-path="url(#id)" reference's geometry, in the referencing element's user space `m`. */
+  const clipItems = (ref: string, m: Matrix, depth: number): DrawItem[] | null => {
+    const id = /^url\(\s*['"]?#([^'")]+)['"]?\s*\)$/.exec(ref.trim())?.[1];
+    const el = id ? byId.get(id) : undefined;
+    if (!el || el.name !== 'clipPath') return null;
+    if (el.attrs.clipPathUnits === 'objectBoundingBox') {
+      warnings.add('clip paths in objectBoundingBox units are ignored');
+      return null;
+    }
+    const out: DrawItem[] = [];
+    const cm = multiply(m, parseTransform(el.attrs.transform));
+    const style = styleOf(el, {});
+    for (const c of el.children) visit(c, cm, style, depth + 1, { out, clips: [], clip: true });
+    return out;
+  };
+
+  const visit = (el: XmlElement, parent: Matrix, inherited: Style, depth: number, ctx: Context) => {
     if (depth > 64) throw new TextrudeError('SVG is nested too deeply (or a <use> refers to itself)');
     if (SKIP.has(el.name)) return;
     if (TEXT.has(el.name)) {
@@ -465,8 +497,12 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
     }
     const style = styleOf(el, inherited);
     if (style.display === 'none') return;
-    if (el.attrs['clip-path'] || el.attrs.mask) warnings.add('clip paths and masks are ignored');
+    if (style.mask && style.mask !== 'none') warnings.add('masks are ignored');
     let m = multiply(parent, parseTransform(el.attrs.transform));
+    if (!ctx.clip && style['clip-path'] && style['clip-path'] !== 'none') {
+      const clip = clipItems(style['clip-path'], m, depth);
+      if (clip) ctx = { ...ctx, clips: [...ctx.clips, clip] };
+    }
     const a = (k: string, def = 0) => {
       const v = el.attrs[k];
       if (v == null) return def;
@@ -476,7 +512,7 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
 
     if (el.name === 'svg' || el.name === 'g' || el.name === 'a' || el.name === 'switch') {
       if (el.name === 'svg' && depth > 0) m = multiply(m, [1, 0, 0, 1, a('x'), a('y')]);
-      for (const c of el.children) visit(c, m, style, depth + 1);
+      for (const c of el.children) visit(c, m, style, depth + 1, ctx);
       return;
     }
     if (el.name === 'use') {
@@ -484,8 +520,8 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
       const target = byId.get(href);
       if (!target) return;
       const um = multiply(m, [1, 0, 0, 1, a('x'), a('y')]);
-      if (target.name === 'symbol') for (const c of target.children) visit(c, um, style, depth + 1);
-      else visit(target, um, style, depth + 1);
+      if (target.name === 'symbol') for (const c of target.children) visit(c, um, style, depth + 1, ctx);
+      else visit(target, um, style, depth + 1, ctx);
       return;
     }
 
@@ -537,6 +573,11 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
         return;
     }
     if (style.visibility === 'hidden' || style.visibility === 'collapse') return;
+    if (ctx.clip) {
+      // A clip path is its shapes' geometry, whatever their paint.
+      ctx.out.push({ tag: el.name, commands: transform(commands, m), fill: true, evenOdd: style['clip-rule'] === 'evenodd', stroke: null, white: false, clips: [] });
+      return;
+    }
     if (style.opacity != null && parseFloat(style.opacity) === 0) return;
 
     const none = (v: string | undefined) => v === 'none' || v === 'transparent';
@@ -560,22 +601,28 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
       }
     }
     if (!fill && !stroke) return;
+    const white = fill && !stroke && WHITE.test(style.fill ?? '') && (style.opacity == null || parseFloat(style.opacity) >= 1) && (style['fill-opacity'] == null || parseFloat(style['fill-opacity']) >= 1);
+    ctx.out.push({ tag: el.name, id: el.attrs.id, commands: transform(commands, m), fill, evenOdd: style['fill-rule'] === 'evenodd', stroke, white, clips: ctx.clips });
+  };
+  /** Commands in the element's user space `m`, to mm. */
+  const transform = (commands: PathCommand[], m: Matrix): PathCommand[] => {
     const full = multiply(rootMatrix, m);
-    const transformed = commands.map(({ command, args }) => {
+    return commands.map(({ command, args }) => {
       const out: number[] = [];
       for (let k = 0; k + 1 < args.length; k += 2) out.push(...apply(full, args[k]!, args[k + 1]!));
       return { command, args: out };
     });
-    items.push({ tag: el.name, id: el.attrs.id, commands: transformed, fill, evenOdd: style['fill-rule'] === 'evenodd', stroke });
   };
-  visit(root, IDENTITY, { fill: 'black' }, 0);
+  visit(root, IDENTITY, { fill: 'black' }, 0, { out: items, clips: [], clip: false });
 
   // Flatten finely enough for the size it'll be scaled to.
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const it of items) {
+  // (Leaving out white shapes, which may be a page background bigger than the drawing.)
+  const sized = items.some((it) => !it.white) ? items.filter((it) => !it.white) : items;
+  for (const it of sized) {
     for (const c of it.commands) {
       for (let k = 0; k + 1 < c.args.length; k += 2) {
         minX = Math.min(minX, c.args[k]!);
@@ -589,17 +636,28 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
   const tol = (options.tolerance ?? 0.01) * (options.targetSize ? native / options.targetSize : 1);
 
   const toPath = (pts: [number, number][]): Path => pts.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }));
-  const shapes: SvgShape[] = [];
+  const fillOf = (it: DrawItem, lines: ReturnType<typeof flattenSubpaths>): Shape => {
+    const rings = lines.map((l) => toPath(l.points)).filter((p) => p.length >= 3);
+    const c = new Clipper();
+    c.AddPaths(rings, PolyType.ptSubject, true);
+    const rule = it.evenOdd ? PolyFillType.pftEvenOdd : PolyFillType.pftNonZero;
+    const out: Shape = [];
+    c.Execute(ClipType.ctUnion, out, rule, rule);
+    return out;
+  };
+  // Clip paths are shared by everything inside them, so each is flattened once.
+  const clipShapes = new Map<DrawItem[], Shape>();
+  const clipShape = (clip: DrawItem[]): Shape => {
+    let shape = clipShapes.get(clip);
+    if (!shape) clipShapes.set(clip, (shape = union(...clip.map((it) => fillOf(it, flattenSubpaths(it.commands, tol))))));
+    return shape;
+  };
+  const clipped = (shape: Shape, it: DrawItem) => it.clips.reduce((s, c) => intersection(s, clipShape(c)), shape);
+
+  let shapes: (SvgShape & { white: boolean })[] = [];
   for (const it of items) {
     const lines = flattenSubpaths(it.commands, tol);
-    let fill: Shape = [];
-    if (it.fill) {
-      const rings = lines.map((l) => toPath(l.points)).filter((p) => p.length >= 3);
-      const c = new Clipper();
-      c.AddPaths(rings, PolyType.ptSubject, true);
-      const rule = it.evenOdd ? PolyFillType.pftEvenOdd : PolyFillType.pftNonZero;
-      c.Execute(ClipType.ctUnion, fill, rule, rule);
-    }
+    const fill = it.fill ? clipped(fillOf(it, lines), it) : [];
     let stroke: Shape = [];
     if (it.stroke) {
       const co = new ClipperOffset(it.stroke.miter, tol * SCALE);
@@ -610,10 +668,19 @@ export function parseSvg(source: string, options: ParseSvgOptions = {}): ParsedS
       }
       const out: Shape = [];
       co.Execute(out, (it.stroke.width / 2) * SCALE);
-      stroke = union(out);
+      stroke = clipped(union(out), it);
     }
     const shape = stroke.length ? union(fill, stroke) : fill;
-    if (shape.length) shapes.push({ tag: it.tag, id: it.id, shape, fill, stroke });
+    if (shape.length) shapes.push({ tag: it.tag, id: it.id, shape, fill, stroke, white: it.white });
   }
-  return { shapes, width, height, physical, warnings: [...warnings] };
+
+  // Solid white shapes covering the whole page, before anything else is drawn (like the white
+  // rectangles Canva exports put behind everything), are just the paper: drop them.
+  const page: Shape = [toPath([[0, 0], [width, 0], [width, height], [0, height]])];
+  const pageArea = width * height;
+  let paper = 0;
+  while (paper < shapes.length - 1 && shapes[paper]!.white && area(difference(page, shapes[paper]!.shape)) < pageArea * 0.005) paper++;
+  if (paper && shapes.slice(paper).some((s) => !s.white)) shapes = shapes.slice(paper);
+
+  return { shapes: shapes.map(({ white, ...s }) => s), width, height, physical, warnings: [...warnings] };
 }
