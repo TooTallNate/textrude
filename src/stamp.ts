@@ -7,10 +7,11 @@
  * edge of the result, with any holes filled in, is the outline. If one element covers that whole
  * area by itself with a solid fill (a background shape, like a filled circle behind the artwork),
  * it only sets the outline: the design is every other element (plus any small holes cut out of
- * the background). If not
- * (the artwork is its own silhouette, or the outermost element is just a ring, like a stroked
- * circle), every element is part of the design, and the outline is grown by a margin so the
- * design has a border to sit in.
+ * the background). If the outermost element is just a ring, like a stroked circle, it's a
+ * border: it sets the outline, and any border drawn all the way around the edge is left out of
+ * the design (the cutter cuts there, and on an embossed stamp the plate would overhang it). Else
+ * the artwork is its own silhouette, so the outline is grown by a margin to give it a border to
+ * sit in.
  */
 import { SCALE, JoinType, area, bbox, components, difference, intersection, offset, union } from './geometry.js';
 import type { Path, Shape } from './types.js';
@@ -196,6 +197,28 @@ function thinSpots(shape: Shape, width: number, tol: number): number {
   return components(difference(shape, opened)).filter((c) => Math.abs(area(c)) > width * width).length;
 }
 
+/**
+ * The width (mm) of a border the design draws all the way around the outline's edge (like a
+ * stroked outline), or 0 if there's none. A design that fills more than a quarter of the way in
+ * from the edge is solid artwork, not a border.
+ */
+export function borderWidth(outline: Shape, design: Shape, tol: number): number {
+  const covered = (w: number) => {
+    const band = difference(outline, offset(outline, -w, JoinType.jtRound, 2, tol));
+    return area(difference(band, design)) <= area(band) * 0.02;
+  };
+  const max = inscribedCircle(outline, tol).r / 2;
+  const min = Math.min(0.2, max);
+  if (!covered(min) || covered(max)) return 0;
+  let [lo, hi] = [min, max];
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    if (covered(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** Split an SVG into the stamp's outline and design (unscaled, in the SVG's mm). */
 export function splitOutline(svg: ParsedSvg): { outline: Shape; design: Shape; background: boolean; ring: boolean } {
   const all = union(...svg.shapes.map((s) => s.shape));
@@ -330,7 +353,14 @@ export function cookieStamp(svg: string | Uint8Array, options: CookieStampOption
   const k = (size - 2 * margin) / native;
   const [ocx, ocy] = [((ob.minX + ob.maxX) / 2) * k, ((ob.minY + ob.maxY) / 2) * k];
   const outline = grow(scaleShape(split.outline, k, -ocx, -ocy), margin, tol);
-  const design = intersection(scaleShape(split.design, k, -ocx, -ocy), outline);
+  let design = intersection(scaleShape(split.design, k, -ocx, -ocy), outline);
+  // A border around the edge only sets the outline (and the cutter cuts there anyway). Left in,
+  // an embossed stamp's plate would overhang it all the way around, printed in the air.
+  const border = borderWidth(outline, design, tol);
+  if (border) {
+    design = intersection(design, offset(outline, -(border * 1.1 + 0.1), JoinType.jtRound, 2, tol));
+    log('note', `the ${border.toFixed(1)} mm border around the edge only sets the outline`);
+  }
   const outlineParts = components(outline).length;
   if (outlineParts > 1) log('warn', `the outline has ${outlineParts} separate pieces, so the stamp and cutter will too (the handle goes on the largest)`);
 
@@ -371,7 +401,8 @@ export function cookieStamp(svg: string | Uint8Array, options: CookieStampOption
   // The relief, by distance from the face (0) to the plate (depth): the solid part of that layer.
   const steps = chamfer ? Math.max(1, Math.ceil(depth / 0.2)) : 1;
   const relief: { u0: number; u1: number; shape: Shape }[] = [];
-  for (let i = 0; i < steps; i++) {
+  // An imprinted stamp with nothing to raise is a flat plate (like a plain star cookie's).
+  for (let i = 0; i < (style === 'imprinted' && !design.length ? 0 : steps); i++) {
     const u0 = (depth * i) / steps;
     const u1 = (depth * (i + 1)) / steps;
     // Each step is as wide as the slope at its middle, so the stairs follow a 45° line.
@@ -380,7 +411,7 @@ export function cookieStamp(svg: string | Uint8Array, options: CookieStampOption
       style === 'imprinted'
         ? intersection(chamfer ? grow(design, g, tol) : design, outline)
         : difference(outline, chamfer ? (g ? offset(design, -g, JoinType.jtRound, 2, tol) : design) : design);
-    if (!shape.length) throw new TextrudeError(style === 'imprinted' ? 'nothing to raise: the design is empty' : 'the design covers the whole stamp');
+    if (!shape.length) throw new TextrudeError('the design covers the whole stamp');
     relief.push({ u0, u1, shape });
   }
 

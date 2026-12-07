@@ -252,7 +252,7 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
             )}
             <p className="text-xs leading-relaxed text-zinc-500">
               The outermost shape is the outline of the stamp and cutter. A solid background shape (like a filled circle behind the artwork) only sets the
-              outline; everything else is the design. A white page background (like Canva's) is left out. Convert text to outlines first.
+              outline, and so does a border drawn around the edge (like a stroked outline); everything else is the design. A white page background (like Canva's) is left out. Convert text to outlines first.
             </p>
           </Section>
 

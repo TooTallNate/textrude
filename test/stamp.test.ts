@@ -376,6 +376,32 @@ describe('cookie stamp', () => {
     expect(logs.join('\n')).toMatch(/covers the whole outline/);
   });
 
+  it('leaves a border around the edge out of the design, so the face holds up the plate edge', () => {
+    // A stroked circle (the outline) with a square inside.
+    const doc = svgDoc('<circle cx="50" cy="50" r="40" fill="none" stroke="#000" stroke-width="2"/><rect x="40" y="40" width="20" height="20"/>');
+    const logs: string[] = [];
+    const r = cookieStamp(doc, { style: 'embossed', size: 82, cutter: false, onLog: (e) => e.level === 'note' && logs.push(e.message) });
+    expect(logs.join('\n')).toMatch(/the 2\.0 mm border around the edge only sets the outline/);
+    // Just the square is left: the outline is still the stroke's outside edge.
+    expect(area(r.design)).toBeCloseTo(400, 0);
+    expect(mmBox(r.outline).maxX - mmBox(r.outline).minX).toBeCloseTo(82, 1);
+    // Face-down, the face on the bed reaches all the way to the edge: no floating rim.
+    const stamp = part(r.parts, 'stamp');
+    const bed = stamp.mesh.verts.filter((v) => v[2] === 0);
+    expect(Math.max(...bed.map((v) => v[0]!)) - Math.min(...bed.map((v) => v[0]!))).toBeCloseTo(stamp.width, 1);
+
+    // Solid artwork reaching the edge isn't a border.
+    expect(area(cookieStamp(svgDoc('<circle cx="50" cy="50" r="40"/>'), { margin: 0, size: 80, cutter: false }).design)).toBeCloseTo(Math.PI * 1600, -1);
+  });
+
+  it('makes a flat stamp from an outline with nothing inside', () => {
+    const logs: string[] = [];
+    const r = cookieStamp(svgDoc('<circle cx="50" cy="50" r="40" fill="none" stroke="#000" stroke-width="2"/>'), { onLog: (e) => e.level === 'warn' && logs.push(e.message) });
+    expect(logs.join('\n')).toMatch(/the design is empty/);
+    expect(part(r.parts, 'stamp').height).toBeCloseTo(4, 4);
+    for (const p of r.parts) expect(checkManifold(p.mesh), p.name).toMatchObject({ badEdges: 0, flippedEdges: 0 });
+  });
+
   it('lays parts out in rows that fit the bed', () => {
     const wide = cookieStamp(svg, { size: 100 });
     expect(wide.width).toBeLessThanOrEqual(220);

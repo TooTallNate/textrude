@@ -15,7 +15,8 @@ Make a cookie stamp and a matching cookie cutter from an SVG, as 3MF or STL file
 The SVG's outermost shape is the outline of the stamp and the cutter: all its shapes merged,
 with holes filled in. If one element covers that whole outline with a solid fill (a background,
 like a filled circle behind the artwork), it only sets the outline and every other element is
-the design. Otherwise everything is the design, and the outline gets a --margin around it.
+the design. A border drawn around the edge (like a stroked outline) only sets the outline.
+Otherwise everything is the design, and the outline gets a --margin around it.
 Text must be converted to outlines (paths) first. Colors don't matter, except that a white
 page background (like Canva's) is left out.
 
