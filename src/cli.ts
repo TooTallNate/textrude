@@ -85,6 +85,8 @@ Background
       --raised               Put the text (and stroke) on top of the plate instead of
                              inset into it, so the back shows only the plate. Their
                              heights are then how far they stand above it
+      --mirror-back          Raise the design on both sides of the background so it
+                             reads correctly from either side (implies --raised)
 
 Hanger
       --hanger               A loop on top, to hang the print (e.g. as an ornament). It's
@@ -210,6 +212,7 @@ const OPTIONS = {
   'background-height': { type: 'string' },
   'background-filament': { type: 'string' },
   raised: { type: 'boolean' },
+  'mirror-back': { type: 'boolean' },
   hanger: { type: 'boolean' },
   hangers: { type: 'string' },
   'hanger-edge': { type: 'string' },
@@ -445,6 +448,7 @@ function renderOptions(v: Values): TextrudeOptions {
     backgroundPadding: num('background-padding'),
     backgroundRadius: num('background-radius'),
     raised: Boolean(v.raised),
+    mirrorBack: Boolean(v['mirror-back']),
     hanger: Boolean(v.hanger) || v.hangers != null,
     hangerCount: num('hangers'),
     hangerEdge: num('hanger-edge'),

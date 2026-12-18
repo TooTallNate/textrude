@@ -594,9 +594,14 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
                 <Row label="Corner radius" hint="Like CSS border-radius: a huge radius makes a pill">
                   <Slider value={t.backgroundRadius} onChange={(v) => setT('backgroundRadius', v)} min={0} max={50} step={0.5} unit="mm" />
                 </Row>
-                <Row label="Raised on plate" hint="Put the text and outline on top of a solid plate, instead of inset into it, so the back shows only the plate">
+                <Row label="Raised on plate" hint="Put the text and outline on top of a solid plate instead of inset into it">
                   <Switch checked={t.raised} onChange={(v) => setT('raised', v)} label="Raised on plate" />
                 </Row>
+                {t.raised && (
+                  <Row label="Mirror on back" hint="Raise a second copy of the design so it reads correctly from either side">
+                    <Switch checked={t.mirrorBack} onChange={(v) => setT('mirrorBack', v)} label="Mirror on back" />
+                  </Row>
+                )}
               </>
             )}
             {!t.background && (
@@ -930,7 +935,9 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
                     >
                       {p.filament}
                     </span>
-                    <span className="hidden text-zinc-200 sm:inline">{p.roles.map((r) => ROLE_LABELS[r] ?? r).join(' + ')}</span>
+                    <span className="hidden text-zinc-200 sm:inline">
+                      {p.roles.map((r) => ROLE_LABELS[r] ?? r).join(' + ')}{p.id.startsWith('back ') && ' (back)'}
+                    </span>
                     <span className="hidden font-mono text-[10px] text-zinc-500 sm:inline">{p.color}</span>
                     {off ? <EyeOff className="size-3.5 text-zinc-500" /> : <Eye className="size-3.5 text-zinc-500" />}
                   </button>

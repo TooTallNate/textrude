@@ -39,6 +39,7 @@ export interface TextSettings {
   backgroundRadius: number;
   /** Text and outline on top of the plate, instead of inset into it. */
   raised: boolean;
+  mirrorBack: boolean;
 
   /** A loop on top, to hang the print (e.g. as an ornament). */
   hanger: boolean;
@@ -105,6 +106,7 @@ export const DEFAULT_TEXT: TextSettings = {
   backgroundPadding: null,
   backgroundRadius: 3,
   raised: false,
+  mirrorBack: false,
 
   hanger: false,
   hangerCount: 1,
@@ -157,6 +159,7 @@ export function renderOptions(t: TextSettings, s: Settings, style: { bold: boole
     backgroundPadding: t.backgroundPadding ?? undefined,
     backgroundRadius: t.backgroundRadius,
     raised: t.background && t.raised,
+    mirrorBack: t.background && t.raised && t.mirrorBack,
     hanger: t.hanger,
     hangerCount: t.hanger ? t.hangerCount : undefined,
     hangerHole: t.hangerHole,
@@ -249,6 +252,7 @@ function textConfig(t: TextSettings, ctx: FontContext): Config {
     if (t.backgroundPadding != null) o.backgroundPadding = t.backgroundPadding;
     if (t.backgroundRadius !== CLI_DEFAULTS.backgroundRadius) o.backgroundRadius = t.backgroundRadius;
     if (t.raised) o.raised = true;
+    if (t.raised && t.mirrorBack) o.mirrorBack = true;
   } else if (t.connect) {
     o.connect = true;
     if (t.bridgeWidth != null) o.bridgeWidth = t.bridgeWidth;
@@ -307,7 +311,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const TEXT_KEYS = new Set([
   'text', 'font', 'bold', 'italic', 'underline', 'strikethrough', 'size', 'color', 'letterColors', 'align', 'lineSpacing',
   'letterSpacing', 'strokeWidth', 'strokeColor', 'strokeAlign', 'strokeJoin', 'connect', 'bridgeWidth', 'bridgeColor', 'bridgePlacement', 'background',
-  'backgroundPadding', 'backgroundRadius', 'raised', 'hanger', 'hangers', 'hangerEdge', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
+  'backgroundPadding', 'backgroundRadius', 'raised', 'mirrorBack', 'hanger', 'hangers', 'hangerEdge', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
   // Read from the top level, but the CLI also allows them per text.
   'fallbackFont', 'maxColors',
 ]);
@@ -398,6 +402,7 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
         case 'strikethrough':
         case 'connect':
         case 'raised':
+        case 'mirrorBack':
         case 'hanger':
           t[key] = bool(v) || (key === 'italic' && t.italic);
           break;
@@ -483,6 +488,7 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
           break;
       }
     }
+    if (t.mirrorBack) t.raised = true;
     // A background without its own stroke color takes the background's.
     if (t.background && t.strokeMatchesBackground) t.strokeColor = t.backgroundColor;
     return t;

@@ -105,6 +105,8 @@ export interface TextrudeOptions {
    * far they stand above it.
    */
   raised?: boolean;
+  /** Raise the same design on both faces of the background, readable from either side. Implies raised. */
+  mirrorBack?: boolean;
 
   // Hanger
   /**
@@ -266,7 +268,9 @@ export function placeParts(parts: Part[], { flip = false, flush }: MeshOptions =
   const levelTop = new Map<number, number>();
   for (const p of parts) levelTop.set(p.z, Math.max(levelTop.get(p.z) ?? 0, p.z + p.height));
   const round = (z: number) => Math.round(z * 1e6) / 1e6;
-  const zs = parts.map((p) => (side === 'face' ? round(levelTop.get(p.z)! - p.height) : p.z));
+  // On a two-sided plate both reliefs must stay against the plate, even with unequal heights.
+  const twoSided = parts.some((p) => p.z > 0 && p.roles.includes('background'));
+  const zs = parts.map((p) => (side === 'face' && !twoSided ? round(levelTop.get(p.z)! - p.height) : p.z));
   if (!flip) return zs;
   const top = Math.max(...parts.map((p, i) => zs[i]! + p.height));
   return parts.map((p, i) => round(top - zs[i]! - p.height));
@@ -393,7 +397,8 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     // (The hanger is part of another part, and takes its height.)
     hanger: baseHeight,
   };
-  const raised = Boolean(options.raised && backgroundColor);
+  const raised = Boolean((options.raised || options.mirrorBack) && backgroundColor);
+  if (options.mirrorBack && !backgroundColor) log('note', 'mirrorBack only applies with a background, so it is ignored');
   if (options.raised && !backgroundColor) log('note', 'raised only applies with a background, so it is ignored');
   const zOf = (role: Role) => (raised && role !== 'background' ? heightOf.background : 0);
   const filamentOverride: Partial<Record<Role, number>> = {
@@ -562,8 +567,9 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
       const target = backgroundColor
         ? layers.find((l) => (l.roles ?? [l.role]).includes('background'))!
         : [...layers].sort((a, b) => Number(a.role === 'color') - Number(b.role === 'color') || overlap(b) - overlap(a))[0]!;
-      const others = layers.filter((l) => l !== target).flatMap((l) => l.shape);
-      target.shape = clean(difference(union(target.shape, loop.ring), others), minArea);
+      const joined = union(target.shape, loop.ring);
+      // Only inset layers share the hanger's volume. Raised letters need solid material below them.
+      target.shape = raised ? joined : clean(difference(joined, layers.filter((l) => l !== target).flatMap((l) => l.shape)), minArea);
       const roles = target.roles ?? [target.role];
       if (!roles.includes('hanger')) target.roles = [...roles, 'hanger'];
       hangers.push({ cx: loop.x, cy: loop.y, hole, joint: loop.joint });
@@ -627,6 +633,24 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     if (p.filament == null) autoFilament.add(part);
     return part;
   });
+  if (options.mirrorBack && raised && !options.singlePath) {
+    const front = parts.filter((p) => !p.roles.includes('background'));
+    const relief = Math.max(...front.map((p) => p.height));
+    // Reflect about the lettering's center, independent of any off-center hanger.
+    const { minX, maxX } = bbox(front.flatMap((p) => p.shape));
+    for (const p of parts) p.z += relief;
+    for (const p of front) {
+      const back = {
+        ...p,
+        id: `back ${p.id}`,
+        z: relief - p.height,
+        // Reverse each reflected ring to preserve the winding of outlines and holes.
+        shape: p.shape.map((ring) => ring.map(({ X, Y }) => ({ X: minX + maxX - X, Y })).reverse()),
+      };
+      if (autoFilament.has(p)) autoFilament.add(back);
+      parts.push(back);
+    }
+  }
   if (options.singlePath) {
     const first = parts[0]!;
     const single = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { textrude, type TextrudeOptions, type TextrudeResult } from '../src/index.js';
-import { SCALE, Clipper, area, bbox, components, intersection, roundedRect, union } from '../src/geometry.js';
+import { SCALE, Clipper, area, bbox, components, difference, intersection, roundedRect, union } from '../src/geometry.js';
 import { INTER, TWEMOJI, checkMeshes } from './helpers.js';
 
 const base: TextrudeOptions = { font: INTER, fallbackFonts: [TWEMOJI], size: 20 };
@@ -183,7 +183,9 @@ describe('hanger', () => {
     expect(holder.roles).toEqual(['background', 'hanger']);
     expect([holder.z, holder.height]).toEqual([0, 2]);
     // Raised parts stay on the plate; the loop is plate only.
-    expect(raised.parts.find((p) => p.roles.includes('text'))!.z).toBe(2);
+    const text = raised.parts.find((p) => p.roles.includes('text'))!;
+    expect(text.z).toBe(2);
+    expect(difference(text.shape, holder.shape)).toEqual([]);
 
     const merged = await render('Noel', { strokeWidth: 1.5, background: 'navy', hanger: true });
     expect(merged.parts.find((p) => p.roles.includes('hanger'))!.roles).toEqual(['stroke', 'background', 'hanger']);
@@ -194,6 +196,27 @@ describe('hanger', () => {
     const holder = result.parts.find((p) => p.roles.includes('hanger'))!;
     expect(holder.color).toBe('#ffffff');
     expect(holder.height).toBe(1.5);
+  });
+
+  it('mirrors the relief across a single solid plate with hangers', async () => {
+    const result = await render('Rib', {
+      background: 'navy', mirrorBack: true, hangerCount: 2, textHeight: 1, strokeWidth: 1, strokeHeight: 0.5,
+    });
+    const plate = expectGoodHanger(result, { count: 2 });
+    expect(result.height).toBe(4);
+    expect([plate.z, plate.height]).toEqual([1, 2]);
+    const { minX, maxX } = bbox(plate.shape);
+    for (const role of ['text', 'stroke'] as const) {
+      const pair = result.parts.filter((p) => p.roles.includes(role));
+      expect(pair).toHaveLength(2);
+      const front = pair.find((p) => p.z === 3)!;
+      const back = pair.find((p) => p.z < 1)!;
+      expect(back.z + back.height).toBe(1);
+      expect(back.filament).toBe(front.filament);
+      expect(difference(back.shape, plate.shape)).toEqual([]);
+      const reflected = back.shape.map((ring) => ring.map(({ X, Y }) => ({ X: minX + maxX - X, Y })));
+      expect(area(intersection(front.shape, reflected))).toBeCloseTo(area(front.shape), 5);
+    }
   });
 
   it('places the hole as the stacked part prints, flipped or not', async () => {

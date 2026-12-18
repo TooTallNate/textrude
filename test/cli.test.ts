@@ -52,6 +52,8 @@ describe('cli', () => {
     expect(z()).toEqual({ text: [2, 3], background: [0, 2] });
     expect((await cli([...args, '--flip'])).code).toBe(0);
     expect(z()).toEqual({ text: [0, 1], background: [1, 3] });
+    expect((await cli([...args, '--mirror-back'])).code).toBe(0);
+    expect(z()).toEqual({ text: [3, 4], background: [1, 3], back: [0, 1] });
     expect((await cli([...args, '--flush', 'sideways'])).code).toBe(1);
   });
 
