@@ -37,7 +37,7 @@ export const fontUrl = (file: string) => new URL(`${import.meta.env.BASE_URL}fon
 
 export interface UploadedFont {
   id: string;
-  /** The file name without its extension. */
+  /** Editable display name, initially the file name without its extension. */
   name: string;
   fileName: string;
   data: Uint8Array;

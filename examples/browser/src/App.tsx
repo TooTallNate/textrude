@@ -7,6 +7,8 @@ import {
 import type { LogEvent } from 'textrude';
 import { PRINTERS } from 'textrude/printers';
 import { Viewer, type ViewerHandle } from './components/Viewer';
+import { FontBook } from './components/FontBook';
+import { deleteFont, loadFonts, saveFont } from './fontStore';
 import { ColorInput, ColorList, luminance, NumberInput, Row, Section, Segmented, Select, Slider, Switch, ToggleButton } from './components/ui';
 import {
   BUNDLED, CATEGORIES, EMOJI_FONTS, bundledFile, canUseLocalFonts, fontUrl, localFamilies, pickLocalFace, type FontRef, type LocalFace, type UploadedFont,
@@ -56,7 +58,22 @@ function fileName(texts: string[]) {
 const preview = (text: string) => text.replace(/\s+/g, ' ').trim() || '(empty)';
 
 export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
-  const initial = useMemo(() => decodeSettings(location.hash), []);
+  // Resolve the design's filenames only after the local library is available.
+  const [library, setLibrary] = useState<{ fonts: UploadedFont[]; warning?: string }>();
+  useEffect(() => {
+    let cancelled = false;
+    loadFonts().then(
+      (fonts) => { if (!cancelled) setLibrary({ fonts }); },
+      () => { if (!cancelled) setLibrary({ fonts: [], warning: 'Font Book storage unavailable. Uploads are temporary.' }); },
+    );
+    return () => { cancelled = true; };
+  }, []);
+  if (!library) return <div className="grid h-dvh place-items-center"><LoaderCircle className="size-5 animate-spin" aria-label="Loading fonts" /></div>;
+  return <Editor modeTabs={modeTabs} {...library} />;
+}
+
+function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: UploadedFont[]; warning?: string }) {
+  const initial = useMemo(() => decodeSettings(location.hash, fonts), [fonts]);
   const [settings, setSettings] = useState<Settings>(initial.settings);
   const [configNotes, setConfigNotes] = useState<string[]>(initial.notes);
   const [selected, setSelected] = useState(0);
@@ -70,7 +87,8 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
   );
   const setT = useCallback(<K extends keyof TextSettings>(key: K, value: TextSettings[K]) => updateText({ [key]: value }), [updateText]);
 
-  const [uploads, setUploads] = useState<UploadedFont[]>([]);
+  const [uploads, setUploads] = useState(fonts);
+  const [fontWarning, setFontWarning] = useState(warning);
   const [localFonts, setLocalFonts] = useState<Map<string, LocalFace[]> | null>(null);
   const [model, setModel] = useState<Model | null>(null);
   const [logs, setLogs] = useState<LogEvent[]>([]);
@@ -101,7 +119,7 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
     return () => clearTimeout(timer);
   }, [settings, uploads, localFonts]);
 
-  // Fonts that aren't available (e.g. an uploaded font after a reload) fall back to the default.
+  // Fall back to the default when a font is removed from the library.
   useEffect(() => {
     const missing = (f: FontRef) =>
       (f.kind === 'upload' && !uploads.some((u) => u.id === f.id)) ||
@@ -145,8 +163,10 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
           }
         } else {
           const id = x.font.id;
-          if (!uploads.some((u) => u.id === id)) return;
+          const upload = uploads.find((u) => u.id === id);
+          if (!upload) return;
           font = `upload:${id}`;
+          renderer.addFont(font, upload.data);
         }
         // Only load the (large) emoji font when the text might need it.
         const fallbackFonts = emoji && /[^\x00-\x7f]/.test(x.text) ? [fontUrl(emoji.file)] : [];
@@ -161,26 +181,32 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
     };
   }, [settings, uploads, localFonts, renderer]);
 
+  const storeFont = useCallback((font: UploadedFont) => {
+    saveFont(font).catch(() => setFontWarning(`Couldn't save ${font.fileName}. Changes are temporary.`));
+  }, []);
+
   const addFontFiles = useCallback(
     async (files: File[]) => {
       const added: UploadedFont[] = [];
       for (const file of files) {
         const id = `${file.name}-${file.size}-${file.lastModified}`;
-        const data = new Uint8Array(await file.arrayBuffer());
-        renderer.addFont(`upload:${id}`, data);
-        added.push({ id, name: file.name.replace(FONT_FILE, ''), fileName: file.name, data });
+        if (added.some((u) => u.id === id)) continue;
+        const name = uploads.find((u) => u.id === id)?.name ?? file.name.replace(FONT_FILE, '');
+        const font = { id, name, fileName: file.name, data: new Uint8Array(await file.arrayBuffer()) };
+        storeFont(font);
+        added.push(font);
       }
       setUploads((u) => [...u.filter((x) => !added.some((a) => a.id === x.id)), ...added]);
       return added;
     },
-    [renderer],
+    [uploads, storeFont],
   );
 
   const loadConfig = useCallback(
     async (file: File, extraUploads: UploadedFont[] = []) => {
       try {
         const raw = JSON.parse(await file.text());
-        const { settings: next, notes } = fromConfig(raw, { uploads: [...uploads, ...extraUploads], localFonts });
+        const { settings: next, notes } = fromConfig(raw, { uploads: [...extraUploads, ...uploads], localFonts });
         setSettings(next);
         setSelected(0);
         setConfigNotes(notes);
@@ -451,6 +477,21 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
               >
                 <Upload className="size-4" />
               </button>
+              <FontBook
+                fonts={uploads}
+                selected={t.font.kind === 'upload' ? t.font.id : undefined}
+                warning={fontWarning}
+                onUpload={() => fileInput.current?.click()}
+                onSelect={(id) => setT('font', { kind: 'upload', id })}
+                onRename={(font) => {
+                  setUploads((list) => list.map((u) => u.id === font.id ? font : u));
+                  storeFont(font);
+                }}
+                onRemove={(id) => {
+                  setUploads((list) => list.filter((u) => u.id !== id));
+                  deleteFont(id).catch(() => setFontWarning("Couldn't remove the saved font from browser storage."));
+                }}
+              />
               <input
                 ref={fileInput}
                 type="file"
@@ -463,6 +504,7 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
                 }}
               />
             </Row>
+            {fontWarning && <p role="alert" className="text-xs text-amber-400">{fontWarning}</p>}
             {fontStyles && (
               <Row label="Variant">
                 <Segmented

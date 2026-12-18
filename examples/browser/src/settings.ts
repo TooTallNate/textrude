@@ -366,7 +366,8 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
     const bundled = BUNDLED.find((b) => norm(b.name) === norm(spec));
     if (bundled) return { font: { kind: 'bundled', name: bundled.name } };
     const base = spec.replace(/^.*[\\/]/, '');
-    const upload = ctx.uploads.find((u) => u.fileName === base || norm(u.name) === norm(base.replace(/\.[^.]*$/, '')));
+    const upload = ctx.uploads.find((u) => u.fileName === base)
+      ?? ctx.uploads.find((u) => norm(u.name) === norm(base.replace(/\.[^.]*$/, '')));
     if (upload) return { font: { kind: 'upload', id: upload.id } };
     const family = [...(ctx.localFonts?.keys() ?? [])].find((f) => norm(f) === norm(spec));
     if (family) return { font: { kind: 'local', family } };
@@ -542,12 +543,12 @@ export function encodeSettings(s: Settings, ctx: FontContext): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function decodeSettings(hash: string): { settings: Settings; notes: string[] } {
+export function decodeSettings(hash: string, uploads: UploadedFont[] = []): { settings: Settings; notes: string[] } {
   const s = hash.replace(/^#/, '');
   if (!s) return { settings: DEFAULTS, notes: [] };
   try {
     const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
-    return fromConfig(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))), NO_FONTS);
+    return fromConfig(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))), { uploads, localFonts: null });
   } catch {
     return { settings: DEFAULTS, notes: ["the link's design couldn't be read"] };
   }
