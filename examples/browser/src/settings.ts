@@ -159,7 +159,7 @@ export function renderOptions(t: TextSettings, s: Settings, style: { bold: boole
     backgroundPadding: t.backgroundPadding ?? undefined,
     backgroundRadius: t.backgroundRadius,
     raised: t.background && t.raised,
-    mirrorBack: t.background && t.raised && t.mirrorBack,
+    mirrorBack: t.background && t.mirrorBack,
     hanger: t.hanger,
     hangerCount: t.hanger ? t.hangerCount : undefined,
     hangerHole: t.hangerHole,
@@ -252,7 +252,7 @@ function textConfig(t: TextSettings, ctx: FontContext): Config {
     if (t.backgroundPadding != null) o.backgroundPadding = t.backgroundPadding;
     if (t.backgroundRadius !== CLI_DEFAULTS.backgroundRadius) o.backgroundRadius = t.backgroundRadius;
     if (t.raised) o.raised = true;
-    if (t.raised && t.mirrorBack) o.mirrorBack = true;
+    if (t.mirrorBack) o.mirrorBack = true;
   } else if (t.connect) {
     o.connect = true;
     if (t.bridgeWidth != null) o.bridgeWidth = t.bridgeWidth;
@@ -488,7 +488,6 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
           break;
       }
     }
-    if (t.mirrorBack) t.raised = true;
     // A background without its own stroke color takes the background's.
     if (t.background && t.strokeMatchesBackground) t.strokeColor = t.backgroundColor;
     return t;

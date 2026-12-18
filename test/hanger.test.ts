@@ -198,9 +198,32 @@ describe('hanger', () => {
     expect(holder.height).toBe(1.5);
   });
 
+  it('splits inset lettering across two flat faces without moving the hanger', async () => {
+    const opts = { background: 'navy', hanger: true, hangerOffset: 6, strokeWidth: 1, height: 2 };
+    const plain = await render('Fork', opts);
+    const result = await render('Fork', { ...opts, mirrorBack: true });
+    expect(result.height).toBe(2);
+    expect(result.hangers).toEqual(plain.hangers);
+    expect(result.toSVG()).toEqual(plain.toSVG());
+    const silhouette = union(...plain.parts.map((p) => p.shape));
+    const { minX, maxX } = bbox(silhouette);
+    for (const back of [false, true]) {
+      const face = result.parts.filter((p) => Boolean(p.back) === back);
+      expect(face).toHaveLength(2);
+      expect(face.every((p) => p.height === 1 && p.z === (back ? 0 : 1))).toBe(true);
+      const filled = union(...face.map((p) => p.shape));
+      expect(difference(silhouette, filled)).toEqual([]);
+      expect(difference(filled, silhouette)).toEqual([]);
+      const text = face.find((p) => p.roles.includes('text'))!;
+      const visible = back ? text.shape.map((r) => r.map(({ X, Y }) => ({ X: minX + maxX - X, Y }))) : text.shape;
+      expect(difference(plain.parts.find((p) => p.roles.includes('text'))!.shape, visible)).toEqual([]);
+    }
+    for (const m of checkMeshes(result.to3MF())) expect(m.badEdges).toBe(0);
+  });
+
   it('mirrors the relief across a single solid plate with hangers', async () => {
     const result = await render('Rib', {
-      background: 'navy', mirrorBack: true, hangerCount: 2, textHeight: 1, strokeWidth: 1, strokeHeight: 0.5,
+      background: 'navy', raised: true, mirrorBack: true, hangerCount: 2, textHeight: 1, strokeWidth: 1, strokeHeight: 0.5,
     });
     const plate = expectGoodHanger(result, { count: 2 });
     expect(result.height).toBe(4);

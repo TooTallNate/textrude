@@ -2,4 +2,4 @@
 "textrude": minor
 ---
 
-Keep raised plates solid under the lettering when adding hangers. Use `--mirror-back` (`mirrorBack: true`) to raise the design on both sides of a background so it reads correctly from either side.
+Keep raised plates solid under the lettering when adding hangers. Use `--mirror-back` (`mirrorBack: true`) to make inset or raised lettering readable from either side of a background.

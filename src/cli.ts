@@ -85,8 +85,8 @@ Background
       --raised               Put the text (and stroke) on top of the plate instead of
                              inset into it, so the back shows only the plate. Their
                              heights are then how far they stand above it
-      --mirror-back          Raise the design on both sides of the background so it
-                             reads correctly from either side (implies --raised)
+      --mirror-back          Make the design readable on both faces of the background.
+                             Inset parts split their height between the two faces
 
 Hanger
       --hanger               A loop on top, to hang the print (e.g. as an ornament). It's

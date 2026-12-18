@@ -597,11 +597,9 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
                 <Row label="Raised on plate" hint="Put the text and outline on top of a solid plate instead of inset into it">
                   <Switch checked={t.raised} onChange={(v) => setT('raised', v)} label="Raised on plate" />
                 </Row>
-                {t.raised && (
-                  <Row label="Mirror on back" hint="Raise a second copy of the design so it reads correctly from either side">
-                    <Switch checked={t.mirrorBack} onChange={(v) => setT('mirrorBack', v)} label="Mirror on back" />
-                  </Row>
-                )}
+                <Row label="Mirror on back" hint="Make the design readable from either side. Inset designs split the plate thickness between the two faces.">
+                  <Switch checked={t.mirrorBack} onChange={(v) => setT('mirrorBack', v)} label="Mirror on back" />
+                </Row>
               </>
             )}
             {!t.background && (

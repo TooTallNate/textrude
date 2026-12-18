@@ -105,7 +105,7 @@ export interface TextrudeOptions {
    * far they stand above it.
    */
   raised?: boolean;
-  /** Raise the same design on both faces of the background, readable from either side. Implies raised. */
+  /** Make the design readable on both faces of the background. Inset parts split their height between faces. */
   mirrorBack?: boolean;
 
   // Hanger
@@ -167,11 +167,10 @@ export interface Part {
   color: string;
   /** Height (mm). */
   height: number;
-  /**
-   * Where the part's bottom sits (mm), with the design face-up: 0, or the background's height
-   * for parts raised on top of it.
-   */
+  /** Where the part's bottom sits (mm), with the design face-up. */
   z: number;
+  /** A rear copy of a part in a two-sided design. */
+  back?: boolean;
   /** 1-based filament slot. */
   filament: number;
   shape: Shape;
@@ -268,8 +267,8 @@ export function placeParts(parts: Part[], { flip = false, flush }: MeshOptions =
   const levelTop = new Map<number, number>();
   for (const p of parts) levelTop.set(p.z, Math.max(levelTop.get(p.z) ?? 0, p.z + p.height));
   const round = (z: number) => Math.round(z * 1e6) / 1e6;
-  // On a two-sided plate both reliefs must stay against the plate, even with unequal heights.
-  const twoSided = parts.some((p) => p.z > 0 && p.roles.includes('background'));
+  // Both faces must stay against the plate or center plane, even with unequal heights.
+  const twoSided = parts.some((p) => p.back);
   const zs = parts.map((p) => (side === 'face' && !twoSided ? round(levelTop.get(p.z)! - p.height) : p.z));
   if (!flip) return zs;
   const top = Math.max(...parts.map((p, i) => zs[i]! + p.height));
@@ -277,7 +276,7 @@ export function placeParts(parts: Part[], { flip = false, flush }: MeshOptions =
 }
 
 /** Parts in drawing order for flat images: lower parts first, so raised ones cover them. */
-export const paintOrder = (parts: Part[]): Part[] => [...parts].sort((a, b) => a.z - b.z);
+export const paintOrder = (parts: Part[]): Part[] => parts.filter((p) => !p.back).sort((a, b) => a.z - b.z);
 
 /**
  * Meshes for objects (lists of parts) whose shapes share one coordinate space, centered on all
@@ -397,7 +396,7 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     // (The hanger is part of another part, and takes its height.)
     hanger: baseHeight,
   };
-  const raised = Boolean((options.raised || options.mirrorBack) && backgroundColor);
+  const raised = Boolean(options.raised && backgroundColor);
   if (options.mirrorBack && !backgroundColor) log('note', 'mirrorBack only applies with a background, so it is ignored');
   if (options.raised && !backgroundColor) log('note', 'raised only applies with a background, so it is ignored');
   const zOf = (role: Role) => (raised && role !== 'background' ? heightOf.background : 0);
@@ -471,6 +470,7 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
   if (!layers.length) throw new TextrudeError('nothing visible (text and stroke colors are both "none")');
 
   let connected: Shape | null = null;
+  let mirrorSum = 0;
   let bridged: TextrudeResult['bridged'] = null;
   // The design before bridges and the background, which a hanger can hold on to.
   const design = options.hanger || options.hangerCount != null ? union(...layers.map((l) => l.shape)) : null;
@@ -478,6 +478,7 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     // A (rounded) plate behind everything, which also holds all the pieces together.
     const all = union(...layers.map((l) => l.shape));
     const b = bbox(all);
+    mirrorSum = b.minX + b.maxX;
     const pad = options.backgroundPadding ?? size * 0.25;
     const plate = roundedRect(
       b.minX / SCALE - pad, b.minY / SCALE - pad, b.maxX / SCALE + pad, b.maxY / SCALE + pad,
@@ -633,23 +634,27 @@ export async function textrude(input: string, options: TextrudeOptions = {}): Pr
     if (p.filament == null) autoFilament.add(part);
     return part;
   });
-  if (options.mirrorBack && raised && !options.singlePath) {
-    const front = parts.filter((p) => !p.roles.includes('background'));
-    const relief = Math.max(...front.map((p) => p.height));
-    // Reflect about the lettering's center, independent of any off-center hanger.
-    const { minX, maxX } = bbox(front.flatMap((p) => p.shape));
-    for (const p of parts) p.z += relief;
-    for (const p of front) {
-      const back = {
-        ...p,
-        id: `back ${p.id}`,
-        z: relief - p.height,
-        // Reverse each reflected ring to preserve the winding of outlines and holes.
-        shape: p.shape.map((ring) => ring.map(({ X, Y }) => ({ X: minX + maxX - X, Y })).reverse()),
+  if (options.mirrorBack && backgroundColor && connected && !options.singlePath) {
+    // Inset faces meet halfway through the original thickness. Raised faces share one solid plate.
+    const front = raised ? parts.filter((p) => !p.roles.includes('background')) : parts;
+    if (!raised) for (const p of front) p.height /= 2;
+    const depth = Math.max(...front.map((p) => p.height));
+    for (const p of parts) p.z += depth;
+    const rear = front.map((p) => {
+      const back: Part = {
+        ...p, back: true, id: `back ${p.id}`, z: depth - p.height,
+        // Reverse reflected rings to preserve the winding of outlines and holes.
+        shape: p.shape.map((ring) => ring.map(({ X, Y }) => ({ X: mirrorSum - X, Y })).reverse()),
       };
       if (autoFilament.has(p)) autoFilament.add(back);
-      parts.push(back);
+      return back;
+    });
+    // Cut rear inlays from the original silhouette so off-center hanger holes line up.
+    const holder = rear.find((p) => p.roles.includes('hanger'));
+    if (holder) {
+      holder.shape = clean(difference(connected, rear.filter((p) => p !== holder).flatMap((p) => p.shape)), minArea);
     }
+    parts.push(...rear);
   }
   if (options.singlePath) {
     const first = parts[0]!;

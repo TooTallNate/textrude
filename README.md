@@ -49,7 +49,7 @@ The Snapmaker U1 has 4 toolheads. textrude warns if a design needs more, and `--
   - With a background, the stroke defaults to the background color, so it blends into the plate as one part.
   - Pass `--stroke-color` for a separately colored outline.
   - `--raised` puts the text (and outline) on top of the plate instead of inset into it, so the back of the print shows only the plate. `--text-height` and `--stroke-height` are then how far they stand above it.
-  - `--mirror-back` (`mirrorBack: true`) raises the same design on both sides of the plate so it reads correctly from either side. It implies `--raised`. In the web app, enable **Raised on plate** and then **Mirror on back**.
+  - `--mirror-back` (`mirrorBack: true`, **Mirror on back** in the web app) makes the design readable from either side. Inset parts split their height evenly between the two faces, so a 2 mm plate stays 2 mm thick. With `--raised`, the design stands out from both sides of a solid plate.
 - **`--hanger`** adds a loop on top, to hang the print: a Christmas tree ornament, a keychain, a door sign (see [Hanger loops](#hanger-loops)).
 - **Bold, italic, underline, strikethrough.** Real font faces or variable-font axes are used when available, and synthesized otherwise.
 - **`--flip`** to print face-down, so the visible side is the smooth surface that touched the build plate. `--flush` picks which side stays flat when parts have different heights (see [Heights](#heights)).
@@ -371,7 +371,7 @@ And with `--raised --text-height 1` on a 2 mm plate:
 | --- | --- | --- | --- |
 | `--raised` | 2–3 mm | 0–2 mm | The text sits on the plate. |
 | `--raised --flip` | 0–1 mm | 1–3 mm | The text prints first, flat on the bed, and the plate is printed over it. The plate bridges the gaps between letters. |
-| `--mirror-back` | 0–1 and 3–4 mm | 1–3 mm | The plate bridges the rear letters. Both faces stay attached to the plate regardless of `--flush`. |
+| `--raised --mirror-back` | 0–1 and 3–4 mm | 1–3 mm | The plate bridges the rear letters. Both faces stay attached to the plate regardless of `--flush`. |
 
 ## Notes
 
