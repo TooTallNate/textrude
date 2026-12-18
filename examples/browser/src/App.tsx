@@ -736,20 +736,17 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
           </Section>
 
           <Section title="Heights">
-            <Row label="Height">
-              <Slider value={t.height} onChange={(v) => setT('height', v)} min={0.2} max={10} step={0.1} unit="mm" />
-            </Row>
-            <Row label="Text height" hint={t.background && t.raised ? 'How far the letters stand above the plate' : 'Make the letters taller (raised) or shorter than the rest'}>
-              <NumberInput value={t.textHeight} onChange={(v) => setT('textHeight', v)} min={0.1} nullable placeholder={String(t.height)} unit="mm" />
+            <Row label="Text height" hint={t.background && t.raised ? 'How far the letters stand above the plate' : 'Thickness of the letters'}>
+              <Slider value={t.textHeight} onChange={(v) => setT('textHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
             </Row>
             {t.strokeWidth > 0 && (
-              <Row label="Outline height">
-                <NumberInput value={t.strokeHeight} onChange={(v) => setT('strokeHeight', v)} min={0.1} nullable placeholder={String(t.height)} unit="mm" />
+              <Row label="Outline height" hint={t.background && t.raised ? 'How far the outline stands above the plate' : 'Thickness of the outline'}>
+                <Slider value={t.strokeHeight} onChange={(v) => setT('strokeHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
               </Row>
             )}
             {t.background && (
-              <Row label="Plate height">
-                <NumberInput value={t.backgroundHeight} onChange={(v) => setT('backgroundHeight', v)} min={0.1} nullable placeholder={String(t.height)} unit="mm" />
+              <Row label="Plate height" hint="Thickness of the background plate">
+                <Slider value={t.backgroundHeight} onChange={(v) => setT('backgroundHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
               </Row>
             )}
           </Section>

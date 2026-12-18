@@ -52,10 +52,10 @@ export interface TextSettings {
   hangerEdge: number | null;
   hangerOffset: number;
 
-  height: number;
-  textHeight: number | null;
-  strokeHeight: number | null;
-  backgroundHeight: number | null;
+  textHeight: number;
+  strokeHeight: number;
+  backgroundHeight: number;
+  bridgeHeight?: number;
 }
 
 /** The texts, plus the options for the whole plate. */
@@ -116,10 +116,9 @@ export const DEFAULT_TEXT: TextSettings = {
   hangerEdge: null,
   hangerOffset: 0,
 
-  height: 2,
-  textHeight: null,
-  strokeHeight: null,
-  backgroundHeight: null,
+  textHeight: 2,
+  strokeHeight: 2,
+  backgroundHeight: 2,
 };
 
 export const DEFAULTS: Settings = {
@@ -168,10 +167,10 @@ export function renderOptions(t: TextSettings, s: Settings, style: { bold: boole
     hangerPosition: t.hangerCount === 1 ? t.hangerPosition : undefined,
     hangerEdge: t.hangerEdge ?? undefined,
     hangerOffset: t.hangerOffset,
-    height: t.height,
-    textHeight: t.textHeight ?? undefined,
-    strokeHeight: t.strokeHeight ?? undefined,
-    backgroundHeight: t.backgroundHeight ?? undefined,
+    textHeight: t.textHeight,
+    strokeHeight: t.strokeHeight,
+    backgroundHeight: t.backgroundHeight,
+    bridgeHeight: t.bridgeHeight,
     palette: s.palette?.length ? s.palette : undefined,
     maxColors: s.maxColors ?? undefined,
   };
@@ -268,10 +267,10 @@ function textConfig(t: TextSettings, ctx: FontContext): Config {
     if (t.hangerCount === 1 && t.hangerPosition !== CLI_DEFAULTS.hangerPosition) o.hangerPosition = t.hangerPosition;
     if (t.hangerOffset !== CLI_DEFAULTS.hangerOffset) o.hangerOffset = t.hangerOffset;
   }
-  if (t.height !== CLI_DEFAULTS.height) o.height = t.height;
-  if (t.textHeight != null) o.textHeight = t.textHeight;
-  if (t.strokeWidth > 0 && t.strokeHeight != null) o.strokeHeight = t.strokeHeight;
-  if (t.background && t.backgroundHeight != null) o.backgroundHeight = t.backgroundHeight;
+  if (t.textHeight !== CLI_DEFAULTS.height) o.textHeight = t.textHeight;
+  if (t.strokeHeight !== CLI_DEFAULTS.height) o.strokeHeight = t.strokeHeight;
+  if (t.backgroundHeight !== CLI_DEFAULTS.height) o.backgroundHeight = t.backgroundHeight;
+  if (t.connect && !t.background && t.bridgeHeight != null && t.bridgeHeight !== CLI_DEFAULTS.height) o.bridgeHeight = t.bridgeHeight;
   return o;
 }
 
@@ -311,7 +310,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const TEXT_KEYS = new Set([
   'text', 'font', 'bold', 'italic', 'underline', 'strikethrough', 'size', 'color', 'letterColors', 'align', 'lineSpacing',
   'letterSpacing', 'strokeWidth', 'strokeColor', 'strokeAlign', 'strokeJoin', 'connect', 'bridgeWidth', 'bridgeColor', 'bridgePlacement', 'background',
-  'backgroundPadding', 'backgroundRadius', 'raised', 'mirrorBack', 'hanger', 'hangers', 'hangerEdge', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'height', 'textHeight', 'strokeHeight', 'backgroundHeight',
+  'backgroundPadding', 'backgroundRadius', 'raised', 'mirrorBack', 'hanger', 'hangers', 'hangerEdge', 'hangerHole', 'hangerWidth', 'hangerPosition', 'hangerOffset', 'textHeight', 'strokeHeight', 'backgroundHeight', 'bridgeHeight',
   // Read from the top level, but the CLI also allows them per text.
   'fallbackFont', 'maxColors',
 ]);
@@ -376,9 +375,15 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
 
   const readText = (item: Config): TextSettings => {
     // Start from the CLI's defaults: whatever the file leaves out is what the CLI would use.
-    const { gap: _, ...cliDefaults } = CLI_DEFAULTS;
+    const { gap: _, height: defaultHeight, ...cliDefaults } = CLI_DEFAULTS;
     const t: TextSettings = { ...DEFAULT_TEXT, ...cliDefaults, text: '', connect: false };
-    for (const [key, v] of Object.entries(item)) {
+    // Older links and CLI configs use height as a fallback, regardless of key order.
+    const { height, ...options } = item;
+    if (height != null) {
+      const base = num('height', height, 0) ?? defaultHeight;
+      t.textHeight = t.strokeHeight = t.backgroundHeight = t.bridgeHeight = base;
+    }
+    for (const [key, v] of Object.entries(options)) {
       if (!TEXT_KEYS.has(key)) {
         if (!PLATE_KEYS.has(key) && !CLI_ONLY_KEYS.has(key)) ignored.add(key);
         continue;
@@ -408,7 +413,6 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
           t[key] = bool(v) || (key === 'italic' && t.italic);
           break;
         case 'size':
-        case 'height':
         case 'strokeWidth':
         case 'backgroundRadius':
         case 'letterSpacing':
@@ -423,6 +427,7 @@ export function fromConfig(raw: unknown, ctx: FontContext): { settings: Settings
         case 'hangerWidth':
         case 'backgroundPadding':
         case 'textHeight':
+        case 'bridgeHeight':
         case 'strokeHeight':
         case 'backgroundHeight': {
           const n = num(key, v, 0);
