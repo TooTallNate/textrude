@@ -15,6 +15,7 @@ export class Renderer {
   private busy = false;
   private pending: ({ type: 'render' } & RenderRequest) | ({ type: 'stamp' } & StampRequest) | null = null;
   private sentFonts = new Set<string>();
+  private samples = new Map<number, (svg: string | null) => void>();
   private exports = new Map<number, { resolve: (data: Uint8Array | string) => void; reject: (err: Error) => void }>();
 
   /** Called with each finished render (only the newest request's). */
@@ -36,6 +37,13 @@ export class Renderer {
     if (this.sentFonts.has(key)) return;
     this.sentFonts.add(key);
     this.send({ type: 'font', key, data });
+  }
+
+  previewFont(key: string, text: string, emoji: string | undefined, done: (svg: string | null) => void) {
+    const id = this.nextId++;
+    this.samples.set(id, done);
+    this.send({ type: 'font-preview', id, key, text, emoji });
+    return () => { this.samples.delete(id); };
   }
 
   render(req: RenderRequest) {
@@ -83,7 +91,10 @@ export class Renderer {
   }
 
   private receive(msg: WorkerResponse) {
-    if (msg.type === 'rendered' || msg.type === 'error') {
+    if (msg.type === 'font-preview') {
+      this.samples.get(msg.id)?.(msg.svg);
+      this.samples.delete(msg.id);
+    } else if (msg.type === 'rendered' || msg.type === 'error') {
       this.busy = false;
       // A newer request is waiting, so this result is already stale.
       if (!this.pending) {

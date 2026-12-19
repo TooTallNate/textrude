@@ -6,7 +6,7 @@ import { Viewer, type ViewerHandle } from './components/Viewer';
 import { EditorSidebar, NumberInput, PartToggle, PreviewNotice, Row, Section, Segmented, Select, Slider, Switch, ViewButton } from './components/ui';
 import { Spinner } from './components/ui/spinner';
 import { Button } from './components/ui/button';
-import { SidebarContent, SidebarHeader, SidebarInset, SidebarTrigger } from './components/ui/sidebar';
+import { SidebarContent, SidebarHeader, SidebarInset } from './components/ui/sidebar';
 import type { Model, StampExportFormat, StampRequest } from './protocol';
 import { Renderer } from './renderer';
 import { cn, download } from './lib/utils';
@@ -408,7 +408,6 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
             )}
           </div>
           <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg bg-background/70 p-1 backdrop-blur">
-            <SidebarTrigger className="hidden md:inline-flex" title="Toggle settings (Ctrl/⌘ B)" />
             {busy && <Spinner className="mx-1.5" aria-label="Rendering" />}
             {handle === 'attached' && (
               <Segmented

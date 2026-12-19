@@ -53,6 +53,7 @@ export interface StampExportOptions {
 export type WorkerRequest =
   /** Make font data available under `key` (fonts with URL keys are fetched on demand). */
   | { type: 'font'; key: string; data: Uint8Array }
+  | { type: 'font-preview'; id: number; key: string; text: string; emoji?: string }
   | ({ type: 'render'; id: number } & RenderRequest)
   | { type: 'export'; id: number; format: ExportFormat; options: ExportOptions }
   | ({ type: 'stamp'; id: number } & StampRequest)
@@ -84,6 +85,7 @@ export interface Model {
 }
 
 export type WorkerResponse =
+  | { type: 'font-preview'; id: number; svg: string | null }
   | { type: 'rendered'; id: number; model: Model; logs: LogEvent[] }
   | { type: 'error'; id: number; message: string; logs: LogEvent[] }
   | { type: 'exported'; id: number; data: Uint8Array | string; logs: LogEvent[] }

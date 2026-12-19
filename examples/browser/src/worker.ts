@@ -57,6 +57,16 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const msg = e.data;
   if (msg.type === 'font') {
     fonts.set(msg.key, Promise.resolve(msg.data));
+  } else if (msg.type === 'font-preview') {
+    // Use the print engine for samples, including bitmap fonts the browser can't display.
+    // A sample must never replace the last printable model or its logs.
+    try {
+      const fallbackFonts = msg.emoji && /[^\x00-\x7f]/.test(msg.text) ? [await font(msg.emoji)] : [];
+      const result = await textrude(msg.text, { font: await font(msg.key), fallbackFonts, color: '#fafafa', tolerance: 0.08 });
+      post({ type: 'font-preview', id: msg.id, svg: result.toSVG({ units: 'px', precision: 2 }) });
+    } catch {
+      post({ type: 'font-preview', id: msg.id, svg: null });
+    }
   } else if (msg.type === 'render') {
     const logs: LogEvent[] = (sink = []);
     try {

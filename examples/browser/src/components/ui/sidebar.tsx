@@ -23,11 +23,27 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { PanelLeftIcon } from "lucide-react"
+import { ChevronLeft, ChevronRight, GripVertical, PanelLeftIcon } from "lucide-react"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "23.75rem"
+const SIDEBAR_WIDTH = 380
+const WIDTH_KEY = "textrude-sidebar-width"
+const clampWidth = (width: number) => Math.max(340, Math.min(width, 640, window.innerWidth - 340))
+function savedWidth() {
+  try {
+    return Number(localStorage.getItem(WIDTH_KEY)) || SIDEBAR_WIDTH
+  } catch {
+    return SIDEBAR_WIDTH
+  }
+}
+function saveWidth(width: number) {
+  try {
+    localStorage.setItem(WIDTH_KEY, String(width))
+  } catch {
+    // Storage is optional; resizing still works for this session.
+  }
+}
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
@@ -67,6 +83,7 @@ function SidebarProvider({
   onOpenChange?: (open: boolean) => void
 }) {
   const isMobile = useIsMobile()
+  const [width, setWidth] = React.useState(savedWidth)
   const [openMobile, setOpenMobile] = React.useState(false)
 
   // This is the internal state of the sidebar.
@@ -132,7 +149,7 @@ function SidebarProvider({
         data-slot="sidebar-wrapper"
         style={
           {
-            "--sidebar-width": SIDEBAR_WIDTH,
+            "--sidebar-width": `clamp(340px, ${width}px, min(640px, 100vw - 340px))`,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
             ...style,
           } as React.CSSProperties
@@ -144,6 +161,7 @@ function SidebarProvider({
         {...props}
       >
         {children}
+        {!isMobile && <SidebarRail width={width} onResize={setWidth} />}
       </div>
     </SidebarContext.Provider>
   )
@@ -242,6 +260,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
+          inert={state === "collapsed" && collapsible === "offcanvas"}
           className="flex size-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
@@ -277,28 +296,60 @@ function SidebarTrigger({
   )
 }
 
-function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
-  const { toggleSidebar } = useSidebar()
+function SidebarRail({ width, onResize }: { width: number; onResize: (width: number) => void }) {
+  const { open, toggleSidebar } = useSidebar()
+  const drag = React.useRef<{ start: number; width: number; moved: boolean } | null>(null)
+  const label = open ? "Collapse sidebar" : "Expand sidebar"
+  const resize = (next: number, commit = false) => {
+    const size = clampWidth(next)
+    onResize(size)
+    if (commit) saveWidth(size)
+  }
 
   return (
     <button
       data-sidebar="rail"
       data-slot="sidebar-rail"
-      aria-label="Toggle Sidebar"
-      tabIndex={-1}
-      onClick={toggleSidebar}
-      title="Toggle Sidebar"
+      type="button"
+      aria-expanded={open}
+      aria-label={label}
+      title={`${label} (Ctrl/⌘ B)${open ? " · Drag or use arrow keys to resize" : ""}`}
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { start: event.clientX, width: clampWidth(width), moved: false }
+      }}
+      onPointerMove={(event) => {
+        const d = drag.current
+        if (!open || !d || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+        const delta = event.clientX - d.start
+        if (!d.moved && Math.abs(delta) < 4) return
+        d.moved = true
+        resize(d.width + delta)
+      }}
+      onPointerUp={(event) => {
+        const d = drag.current
+        if (d?.moved) resize(d.width + event.clientX - d.start, true)
+      }}
+      onPointerCancel={() => { drag.current = null }}
+      onClick={(event) => {
+        if (!event.detail || !drag.current?.moved) toggleSidebar()
+        drag.current = null
+      }}
+      onKeyDown={(event) => {
+        if (!open || !["ArrowLeft", "ArrowRight"].includes(event.key)) return
+        event.preventDefault()
+        resize(clampWidth(width) + (event.key === "ArrowRight" ? 16 : -16), true)
+      }}
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
-        "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
-        "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
-        "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
-        "[[data-side=left][data-collapsible=offcanvas]_&]:-right-2",
-        "[[data-side=right][data-collapsible=offcanvas]_&]:-left-2",
-        className
+        "group/rail fixed inset-y-0 z-20 flex w-2 touch-none items-center select-none outline-none hover:bg-primary/40 focus-visible:bg-primary/40",
+        open ? "left-(--sidebar-width) -translate-x-1/2 cursor-col-resize" : "left-0 cursor-pointer"
       )}
-      {...props}
-    />
+    >
+      <span className="flex h-16 w-6 shrink-0 flex-col items-center justify-center gap-1 rounded-r-lg border bg-sidebar text-sidebar-foreground shadow-md group-hover/rail:text-primary group-focus-visible/rail:ring-2">
+        {open ? <><GripVertical className="size-4" /><ChevronLeft className="size-4" /></> : <ChevronRight className="size-5" />}
+      </span>
+    </button>
   )
 }
 

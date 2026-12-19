@@ -8,6 +8,7 @@ import type { LogEvent } from 'textrude';
 import { PRINTERS } from 'textrude/printers';
 import { Viewer, type ViewerHandle } from './components/Viewer';
 import { FontBook } from './components/FontBook';
+import { FontSelect } from './components/FontSelect';
 import { deleteFont, loadFonts, saveFont } from './fontStore';
 import {
   ColorInput, ColorList, EditorSidebar, luminance, NumberInput, PartToggle, PreviewNotice,
@@ -15,10 +16,10 @@ import {
 } from './components/ui';
 import { Spinner } from './components/ui/spinner';
 import { Button } from './components/ui/button';
-import { SidebarContent, SidebarHeader, SidebarInset, SidebarTrigger } from './components/ui/sidebar';
+import { SidebarContent, SidebarHeader, SidebarInset } from './components/ui/sidebar';
 import { Textarea } from './components/ui/textarea';
 import {
-  BUNDLED, CATEGORIES, EMOJI_FONTS, bundledFile, canUseLocalFonts, fontUrl, localFamilies, pickLocalFace, type FontRef, type LocalFace, type UploadedFont,
+  BUNDLED, EMOJI_FONTS, bundledFile, fontUrl, localFamilies, pickLocalFace, type FontRef, type LocalFace, type UploadedFont,
 } from './fonts';
 import type { ExportFormat, Model, TextRequest } from './protocol';
 import { Renderer } from './renderer';
@@ -32,21 +33,6 @@ const FONT_FILE = /\.(ttf|otf|ttc|otc|woff2?|zip)$/i;
 const BMFONT_FILE = /\.fnt$/i;
 const BMFONT_PAGE = /\.(png|tga)$/i;
 const ROLE_LABELS: Record<string, string> = { text: 'Text', color: 'Emoji', stroke: 'Outline', bridge: 'Bridges', background: 'Background', hanger: 'Hanger' };
-
-const fontValue = (f: FontRef) =>
-  f.kind === 'bundled' ? `bundled:${f.name}` : f.kind === 'local' ? `local:${f.family}` : f.kind === 'upload' ? `upload:${f.id}` : `url:${f.url}`;
-
-function parseFontValue(v: string): FontRef {
-  const [kind, ...rest] = v.split(':');
-  const name = rest.join(':');
-  if (kind === 'local') return { kind, family: name };
-  if (kind === 'upload') return { kind, id: name };
-  if (kind === 'url') return { kind, url: name };
-  return { kind: 'bundled', name };
-}
-
-const fontLabel = (url: string) =>
-  decodeURIComponent(url.replace(/[?#].*$/, '').replace(/^.*\//, '')).replace(FONT_FILE, '').replace(BMFONT_FILE, '') || url;
 
 /** A file name for the design: its texts, without emoji or punctuation. */
 function fileName(texts: string[]) {
@@ -337,6 +323,12 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
   const autoBridgeColor = t.strokeWidth > 0 ? t.strokeColor : t.hollow ? '#ffffff' : (t.letterColors?.[0] ?? t.color);
   const s = settings;
   const urlFonts = [...new Set(s.texts.flatMap((x) => (x.font.kind === 'url' ? [x.font.url] : [])))];
+  const emoji = EMOJI_FONTS.find((e) => e.name === s.emojiFont);
+  const sample = {
+    renderer,
+    text: Array.from(t.text.replace(/\s+/g, ' ').trim()).slice(0, 22).join('') || 'Aa Bb 123',
+    emoji: emoji && fontUrl(emoji.file),
+  };
 
   return (
     <>
@@ -417,59 +409,20 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
               className="max-h-48 resize-y"
             />
             <Row label="Font">
-              <Select
-                value={fontValue(t.font)}
-                className="w-44"
-                onChange={async (v) => {
-                  if (v === 'action:upload') fileInput.current?.click();
-                  else if (v === 'action:local') {
-                    const families = await loadLocalFonts();
-                    const first = families?.keys().next().value;
-                    if (first) setT('font', { kind: 'local', family: first });
-                  } else setT('font', parseFontValue(v));
+              <FontSelect
+                font={t.font}
+                sample={sample}
+                uploads={uploads}
+                localFonts={localFonts}
+                urls={urlFonts}
+                onSelect={(font) => setT('font', font)}
+                onUpload={() => fileInput.current?.click()}
+                onLocal={async () => {
+                  const families = await loadLocalFonts();
+                  const first = families?.keys().next().value;
+                  if (first) setT('font', { kind: 'local', family: first });
                 }}
-              >
-                {CATEGORIES.map((cat) => (
-                  <optgroup key={cat} label={cat}>
-                    {BUNDLED.filter((f) => f.category === cat).map((f) => (
-                      <option key={f.name} value={`bundled:${f.name}`}>
-                        {f.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-                {uploads.length > 0 && (
-                  <optgroup label="Uploaded">
-                    {uploads.map((u) => (
-                      <option key={u.id} value={`upload:${u.id}`}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {urlFonts.length > 0 && (
-                  <optgroup label="From a URL">
-                    {urlFonts.map((url) => (
-                      <option key={url} value={`url:${url}`}>
-                        {fontLabel(url)}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {localFonts && (
-                  <optgroup label="Installed">
-                    {[...localFonts.keys()].map((family) => (
-                      <option key={family} value={`local:${family}`}>
-                        {family}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="More fonts">
-                  <option value="action:upload">Upload a font file…</option>
-                  {canUseLocalFonts && !localFonts && <option value="action:local">Use installed fonts…</option>}
-                </optgroup>
-              </Select>
+              />
               <Button
                 variant="outline" size="icon"
                 title="Upload a font file (TTF, OTF, WOFF, WOFF2, TTC, or a BMFont .fnt with its pages or as a .zip), or drop one anywhere"
@@ -480,7 +433,8 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
               </Button>
               <FontBook
                 fonts={uploads}
-                selected={t.font.kind === 'upload' ? t.font.id : undefined}
+                inUse={new Set(s.texts.flatMap(({ font }) => font.kind === 'upload' ? [font.id] : []))}
+                sample={sample}
                 warning={fontWarning}
                 onUpload={() => fileInput.current?.click()}
                 onSelect={(id) => setT('font', { kind: 'upload', id })}
@@ -877,7 +831,6 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
             )}
           </div>
           <div className="pointer-events-auto flex items-center gap-1 rounded-lg bg-zinc-950/70 p-1 backdrop-blur">
-            <SidebarTrigger className="hidden md:inline-flex" title="Toggle settings (Ctrl/⌘ B)" />
             {busy && <Spinner className="mx-1.5" aria-label="Rendering" />}
             <ViewButton title="Reset view" onClick={() => viewer.current?.fit('perspective')}>
               <Rotate3d className="size-4" />

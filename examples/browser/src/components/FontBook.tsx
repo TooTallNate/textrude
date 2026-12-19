@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { BookOpen, Check, Pencil, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Pencil, Trash2, Upload, X } from 'lucide-react';
 import type { UploadedFont } from '../fonts';
+import { FontPreview, type FontSample } from './FontPreview';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -9,10 +10,12 @@ import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 import { Input } from './ui/input';
 import { Empty, EmptyDescription } from './ui/empty';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 interface Props {
   fonts: UploadedFont[];
-  selected?: string;
+  inUse: ReadonlySet<string>;
+  sample: FontSample;
   warning?: string;
   onUpload: () => void;
   onSelect: (id: string) => void;
@@ -20,7 +23,7 @@ interface Props {
   onRemove: (id: string) => void;
 }
 
-export function FontBook({ fonts, selected, warning, onUpload, onSelect, onRename, onRemove }: Props) {
+export function FontBook({ fonts, inUse, sample, warning, onUpload, onSelect, onRename, onRemove }: Props) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string>();
   const [name, setName] = useState('');
@@ -75,33 +78,42 @@ export function FontBook({ fonts, selected, warning, onUpload, onSelect, onRenam
                 <>
                   <Button
                     variant="ghost" className="h-auto min-w-0 flex-1 justify-start py-1 text-left"
-                    aria-pressed={selected === font.id}
+                    aria-label={`Use ${font.name}`}
                     onClick={() => { onSelect(font.id); setOpen(false); setEditing(undefined); }}
                   >
-                    <span className="min-w-0">
+                    <span className="w-full min-w-0">
+                      <FontPreview {...sample} source={{ key: `upload:${font.id}`, data: font.data }} />
                       <span className="block truncate text-sm">{font.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">{font.fileName}</span>
                     </span>
-                    {selected === font.id && <Check data-icon="inline-end" />}
                   </Button>
                   <Button variant="ghost" size="icon" title="Rename" aria-label={`Rename ${font.name}`} onClick={() => { setEditing(font.id); setName(font.name); }}>
                     <Pencil />
                   </Button>
-                  <AlertDialog>
-                    <AlertDialogTrigger render={<Button variant="ghost" size="icon" />} title="Remove" aria-label={`Remove ${font.name}`}>
-                      <Trash2 />
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Remove “{font.name}” from Font Book?</AlertDialogTitle>
-                        <AlertDialogDescription>Text using this font will switch to the default font.</AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction variant="destructive" onClick={() => onRemove(font.id)}>Remove</AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                  {inUse.has(font.id) ? (
+                    <Tooltip>
+                      <TooltipTrigger render={<span tabIndex={0} className="cursor-not-allowed" />}>
+                        <Button disabled variant="ghost" size="icon" aria-label={`Remove ${font.name}`}><Trash2 /></Button>
+                      </TooltipTrigger>
+                      <TooltipContent role="tooltip">This font is in use. Choose another font for each text that uses it before removing it.</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <AlertDialog>
+                      <AlertDialogTrigger render={<Button variant="ghost" size="icon" />} title="Remove" aria-label={`Remove ${font.name}`}>
+                        <Trash2 />
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Remove “{font.name}” from Font Book?</AlertDialogTitle>
+                          <AlertDialogDescription>To use it again, you’ll need to upload the font file.</AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction variant="destructive" onClick={() => onRemove(font.id)}>Remove</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  )}
                 </>
               )}
             </li>
