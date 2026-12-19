@@ -13,8 +13,8 @@
  * the artwork is its own silhouette, so the outline is grown by a margin to give it a border to
  * sit in.
  */
-import { SCALE, JoinType, area, bbox, components, difference, intersection, offset, union } from './geometry.js';
-import type { Path, Shape } from './types.js';
+import { SCALE, Clipper, JoinType, area, bbox, closestOnSegment, components, difference, intersection, offset, union } from './geometry.js';
+import type { Path, Point, Shape } from './types.js';
 import { parseSvg, type ParsedSvg } from './svg-input.js';
 import { buildSolid, writeStl, type Slab } from './mesh.js';
 import { write3mf, type Mesh } from './threemf.js';
@@ -173,8 +173,8 @@ function circle(r: number, n = 96, cx = 0, cy = 0): Path {
   return out;
 }
 
-/** The largest circle inside a shape, roughly: its center (Clipper coordinates) and radius (mm). */
-function inscribedCircle(shape: Shape, tol: number): { cx: number; cy: number; r: number } {
+/** Approximate radius of the largest circle inside a shape, in mm. */
+function inscribedRadius(shape: Shape, tol: number): number {
   const b = bbox(shape);
   let lo = 0;
   let hi = Math.max(b.maxX - b.minX, b.maxY - b.minY) / SCALE / 2;
@@ -183,11 +183,39 @@ function inscribedCircle(shape: Shape, tol: number): { cx: number; cy: number; r
     if (offset(shape, -mid, JoinType.jtRound, 2, tol).length) lo = mid;
     else hi = mid;
   }
-  const core = offset(shape, -lo * 0.95, JoinType.jtRound, 2, tol);
-  // The biggest remaining piece's middle.
-  const pieces = components(core).sort((m, n) => Math.abs(area(n)) - Math.abs(area(m)));
-  const cb = bbox(pieces[0] ?? shape);
-  return { cx: (cb.minX + cb.maxX) / 2, cy: (cb.minY + cb.maxY) / 2, r: lo };
+  return lo;
+}
+
+function nearestEdge(shape: Shape, p: Point) {
+  let distance = Infinity;
+  let point = p;
+  for (const ring of shape) {
+    for (const [i, a] of ring.entries()) {
+      const q = closestOnSegment(p, a, ring[(i + 1) % ring.length]!);
+      const d = Math.hypot(q.X - p.X, q.Y - p.Y);
+      if (d < distance) {
+        distance = d;
+        point = q;
+      }
+    }
+  }
+  return { point, distance: distance / SCALE };
+}
+
+/** Center the handle on the plate. For a notch or narrow waist, move only as far as needed. */
+function handleFit(outline: Shape, stem: number, tol: number) {
+  const plate = components(outline).sort((a, b) => area(b) - area(a))[0]!;
+  const b = bbox(plate);
+  let center = { X: Math.round((b.minX + b.maxX) / 2), Y: Math.round((b.minY + b.maxY) / 2) };
+  // Keep the stem inside the edge and at least 1 mm of material around the keyed socket.
+  const clearance = Math.max(stem + 0.1, Math.max(1.5, stem * 0.75) + 1);
+  let core = offset(plate, -clearance, JoinType.jtRound, 2, tol);
+  if (!core.length) core = offset(plate, -inscribedRadius(plate, tol) * 0.95, JoinType.jtRound, 2, tol);
+  if (!core.some((ring) => Clipper.PointInPolygon(center, ring) !== 0)) {
+    const { point } = nearestEdge(core, center);
+    center = { X: Math.round(point.X), Y: Math.round(point.Y) };
+  }
+  return { cx: center.X, cy: center.Y, r: nearestEdge(plate, center).distance };
 }
 
 /** Parts of `shape` thinner than `width`: what an opening (shrink, then grow back) removes. */
@@ -207,7 +235,7 @@ export function borderWidth(outline: Shape, design: Shape, tol: number): number 
     const band = difference(outline, offset(outline, -w, JoinType.jtRound, 2, tol));
     return area(difference(band, design)) <= area(band) * 0.02;
   };
-  const max = inscribedCircle(outline, tol).r / 2;
+  const max = inscribedRadius(outline, tol) / 2;
   const min = Math.min(0.2, max);
   if (!covered(min) || covered(max)) return 0;
   let [lo, hi] = [min, max];
@@ -428,9 +456,8 @@ export function cookieStamp(svg: string | Uint8Array, options: CookieStampOption
     relief.push({ u0, u1, shape });
   }
 
-  // The handle's place: the middle of the largest circle that fits in the outline.
-  const fit = inscribedCircle(outline, tol);
-  const stemR = Math.min(stemD / 2, Math.max(1.5, fit.r - 1));
+  const fit = handleFit(outline, stemD / 2, tol);
+  const stemR = Math.min(stemD / 2, Math.max(1.5, Math.min(fit.r - 0.1, (fit.r - 1) / 0.75)));
   const baseR = Math.min(stemR + 3, Math.max(stemR, fit.r - 0.5));
   const profile = handleProfile(handleHeight, Math.max(knobD / 2, stemR), stemR, baseR);
   if (handle !== 'none' && stemR < stemD / 2 - 1e-6) log('note', `the handle's stem is ${(stemR * 2).toFixed(1)} mm wide, to fit inside the outline`);

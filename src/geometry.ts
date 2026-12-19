@@ -122,7 +122,7 @@ function bboxDist(a: BBox, b: BBox): number {
   return Math.hypot(dx, dy);
 }
 
-function closestOnSegment(p: Point, a: Point, b: Point): Point {
+export function closestOnSegment(p: Point, a: Point, b: Point): Point {
   const dx = b.X - a.X;
   const dy = b.Y - a.Y;
   const len2 = dx * dx + dy * dy;

@@ -314,6 +314,32 @@ describe('cookie stamp', () => {
     expect(overhangs(part(r.parts, 'cutter').mesh).flat).toEqual([0]);
   });
 
+  it('centers both handle styles even when one end of the plate is much wider', () => {
+    const doc = svgDoc('<path d="M0 20H36V38H100V62H36V80H0Z"/><circle cx="18" cy="50" r="5"/>');
+    const attached = cookieStamp(doc, { handle: 'attached', cutter: false }).parts[0]!;
+    const knob = attached.mesh.verts.filter(([, , z]) => z === attached.height);
+    for (const axis of [0, 1]) {
+      const coords = knob.map((v) => v[axis]!);
+      expect(Math.min(...coords) + Math.max(...coords)).toBeCloseTo(0, 4);
+    }
+    const separate = cookieStamp(doc, { handle: 'separate', cutter: false }).parts[0]!;
+    // The flat side of the socket is asymmetric, but its top and bottom are on axis.
+    const axis = separate.mesh.verts.filter(([x, , z]) => x === 0 && z === 0);
+    expect(axis.map(([, y]) => y)).toEqual(expect.arrayContaining([6, -6]));
+  });
+
+  it('keeps the handle on the plate when the center falls in a notch', () => {
+    const doc = svgDoc('<path d="M0 0H100V100H75V30H25V100H0Z"/><circle cx="15" cy="15" r="5"/>');
+    const stamp = cookieStamp(doc, { handle: 'attached', cutter: false }).parts[0]!;
+    const knob = stamp.mesh.verts.filter(([, , z]) => z === stamp.height);
+    const ys = knob.map((v) => v[1]);
+    // The crossbar is closest to the center; the stem must clear its inner edge (y = 20).
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    expect(y).toBeGreaterThan(28);
+    expect(y).toBeLessThan(29);
+    expect(checkManifold(stamp.mesh).badEdges).toBe(0);
+  });
+
   it('sizes the peg to fit the socket with the clearance', () => {
     for (const pegClearance of [0.2, 0.35]) {
       const r = cookieStamp(svg, { handle: 'separate', cutter: false, pegClearance });
