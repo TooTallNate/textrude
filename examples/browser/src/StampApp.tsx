@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, Cookie, Eye, EyeOff, FileUp, Info, LoaderCircle, Rotate3d, TriangleAlert, Upload } from 'lucide-react';
+import { ArrowDownToLine, Cookie, FileUp, Rotate3d, Upload } from 'lucide-react';
 import type { HandleMode, LogEvent, StampPartName, StampStyle } from 'textrude';
 import { PRINTERS } from 'textrude/printers';
 import { Viewer, type ViewerHandle } from './components/Viewer';
-import { NumberInput, Row, Section, Segmented, Select, Slider, Switch } from './components/ui';
+import { EditorSidebar, NumberInput, PartToggle, PreviewNotice, Row, Section, Segmented, Select, Slider, Switch, ViewButton } from './components/ui';
+import { Spinner } from './components/ui/spinner';
+import { Button } from './components/ui/button';
+import { SidebarContent, SidebarHeader, SidebarInset, SidebarTrigger } from './components/ui/sidebar';
 import type { Model, StampExportFormat, StampRequest } from './protocol';
 import { Renderer } from './renderer';
 import { cn, download } from './lib/utils';
@@ -203,9 +206,9 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
   const parts = model?.parts ?? [];
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
-      <aside className="order-2 flex min-h-0 flex-1 flex-col border-zinc-800 bg-zinc-950 lg:order-1 lg:w-[380px] lg:flex-none lg:border-r">
-        <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+    <>
+      <EditorSidebar>
+        <SidebarHeader className="flex-row items-center justify-between border-b px-4 py-3">
           <div>
             <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight">
               <Cookie className="size-4.5 text-amber-400" /> textrude
@@ -213,22 +216,21 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
             <p className="text-xs text-zinc-500">SVG to cookie stamps and cutters</p>
           </div>
           {modeTabs}
-        </header>
+        </SidebarHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <SidebarContent className="gap-0">
           <Section title="Design">
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1 truncate rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-200" title={svg.name}>
                 {svg.name}
               </div>
-              <button
-                type="button"
+              <Button
+                variant="outline"
                 onClick={() => fileInput.current?.click()}
                 title="Open an SVG (or drop one anywhere)"
-                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 text-sm text-zinc-300 hover:text-zinc-100"
               >
-                <Upload className="size-4" /> SVG
-              </button>
+                <Upload data-icon="inline-start" /> SVG
+              </Button>
               <input
                 ref={fileInput}
                 type="file"
@@ -242,13 +244,12 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
               />
             </div>
             {svg.text !== exampleSvg && (
-              <button
-                type="button"
+              <Button
+                variant="link" size="xs"
                 onClick={() => setSvg({ name: 'snowflake.svg', text: exampleSvg })}
-                className="cursor-pointer text-xs text-zinc-500 underline-offset-2 hover:text-zinc-200 hover:underline"
               >
                 Use the example snowflake
-              </button>
+              </Button>
             )}
             <p className="text-xs leading-relaxed text-zinc-500">
               The outermost shape is the outline of the stamp and cutter. A solid background shape (like a filled circle behind the artwork) only sets the
@@ -358,42 +359,40 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
                 ))}
               </Select>
             </Row>
-            <button
-              type="button"
+            <Button
+              size="lg"
               disabled={!model || busy || !!exporting}
               onClick={() => exportAs('3mf')}
-              className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md bg-sky-500 text-sm font-medium text-white transition-colors hover:bg-sky-400 disabled:cursor-default disabled:opacity-50"
             >
-              {exporting === '3mf:' ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowDownToLine className="size-4" />}
+              {exporting === '3mf:' ? <Spinner data-icon="inline-start" /> : <ArrowDownToLine data-icon="inline-start" />}
               3MF (all parts)
-            </button>
+            </Button>
             <div className={cn('grid gap-2', parts.length === 3 ? 'grid-cols-3' : parts.length === 2 ? 'grid-cols-2' : 'grid-cols-1')}>
               {parts.map((p) => (
-                <button
+                <Button
                   key={p.id}
-                  type="button"
+                  variant="outline" size="sm"
                   disabled={!model || busy || !!exporting}
                   onClick={() => exportAs('stl', p.id as StampPartName)}
-                  className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-zinc-700 text-sm font-medium text-zinc-200 hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50"
                 >
-                  {exporting === `stl:${p.id}` ? <LoaderCircle className="size-4 animate-spin" /> : <FileUp className="size-4 rotate-180" />}
+                  {exporting === `stl:${p.id}` ? <Spinner data-icon="inline-start" /> : <FileUp data-icon="inline-start" className="rotate-180" />}
                   {PART_LABELS[p.id] ?? p.id} STL
-                </button>
+                </Button>
               ))}
             </div>
           </Section>
 
-          <footer className="space-y-1 px-4 py-4 text-[11px] leading-relaxed text-zinc-500">
+          <footer className="flex flex-col gap-1 p-4 text-xs leading-relaxed text-muted-foreground">
             <p>Everything runs in your browser. Your SVG never leaves your device.</p>
             <p>Every part prints without supports: a one-piece stamp face-down, a separate stamp face-up with its handle knob-down, and the cutter rim-down.</p>
           </footer>
-        </div>
-      </aside>
+        </SidebarContent>
+      </EditorSidebar>
 
-      <main className="relative order-1 h-[45dvh] shrink-0 bg-zinc-900 lg:order-2 lg:h-auto lg:flex-1">
+      <SidebarInset className="min-w-0 max-md:h-[45dvh] max-md:flex-none">
         <Viewer ref={viewer} model={model} hidden={hidden} bed={bed} />
 
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-3">
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
           <div className="pointer-events-auto flex flex-col gap-1 rounded-lg bg-zinc-950/70 px-3 py-2 text-xs text-zinc-300 backdrop-blur">
             {model ? (
               <>
@@ -408,29 +407,18 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
               <span className="text-zinc-400">{error ? 'Nothing to show' : 'Loading…'}</span>
             )}
           </div>
-          <div className="pointer-events-auto flex items-center gap-1 rounded-lg bg-zinc-950/70 p-1 backdrop-blur">
-            {busy && <LoaderCircle className="mx-1.5 size-4 animate-spin text-zinc-400" aria-label="Rendering" />}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg bg-background/70 p-1 backdrop-blur">
+            <SidebarTrigger className="hidden md:inline-flex" title="Toggle settings (Ctrl/⌘ B)" />
+            {busy && <Spinner className="mx-1.5" aria-label="Rendering" />}
             {handle === 'attached' && (
-              <div className="flex items-center rounded-md bg-zinc-900 p-0.5 text-xs" role="group" aria-label="Preview orientation">
-                {([
-                  [false, 'As printed', 'Show the one-piece stamp the way it prints: face-down on the bed, handle up (this is how the exported file is oriented)'],
-                  [true, 'Face up', 'Flip the preview to look at the design (preview only; the exported file stays face-down)'],
-                ] as const).map(([v, label, title]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    title={title}
-                    aria-pressed={s.faceUp === v}
-                    onClick={() => set('faceUp', v)}
-                    className={cn(
-                      'flex h-6 cursor-pointer items-center rounded px-2 hover:bg-zinc-800',
-                      s.faceUp === v ? 'bg-zinc-700 text-white' : 'text-zinc-400',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                value={s.faceUp ? 'up' : 'printed'}
+                onChange={(v) => set('faceUp', v === 'up')}
+                options={[
+                  { value: 'printed', label: 'As printed', title: 'Show the one-piece stamp face-down on the bed, handle up' },
+                  { value: 'up', label: 'Face up', title: 'Flip the preview only. The exported file stays face-down.' },
+                ]}
+              />
             )}
             <ViewButton title="Reset view" onClick={() => viewer.current?.fit('perspective')}>
               <Rotate3d className="size-4" />
@@ -448,31 +436,17 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
         </div>
 
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-start gap-2">
-          {(error || notes.length > 0) && (
-            <div className="pointer-events-auto max-w-md space-y-1 rounded-lg bg-zinc-950/80 px-3 py-2 text-xs backdrop-blur">
-              {error && (
-                <p className="flex gap-2 text-red-300">
-                  <TriangleAlert className="mt-px size-3.5 shrink-0" /> {error}
-                </p>
-              )}
-              {notes.map((n, i) => (
-                <p key={i} className={cn('flex gap-2', n.level === 'warn' ? 'text-amber-300' : 'text-zinc-400')}>
-                  {n.level === 'warn' ? <TriangleAlert className="mt-px size-3.5 shrink-0" /> : <Info className="mt-px size-3.5 shrink-0" />}
-                  {n.message}
-                </p>
-              ))}
-            </div>
-          )}
+          <PreviewNotice error={error} notes={notes} />
           {model && (
             <div className="pointer-events-auto flex max-w-full flex-wrap gap-1.5">
               {parts.map((p) => {
                 const off = hidden.has(p.id);
                 return (
-                  <button
+                  <PartToggle
                     key={p.id}
-                    type="button"
+                    visible={!off}
                     title={`${PART_LABELS[p.id] ?? p.id}: ${p.height.toFixed(1)} mm tall${off ? ' (hidden)' : ''}`}
-                    onClick={() =>
+                    onToggle={() =>
                       setHidden((h) => {
                         const next = new Set(h);
                         if (off) next.delete(p.id);
@@ -480,15 +454,10 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
                         return next;
                       })
                     }
-                    className={cn(
-                      'flex cursor-pointer items-center gap-2 rounded-md bg-zinc-950/70 py-1 pr-2 pl-1 text-xs backdrop-blur transition-opacity hover:bg-zinc-950',
-                      off && 'opacity-50',
-                    )}
                   >
                     <span className="size-5 rounded ring-1 ring-white/15" style={{ background: p.color }} />
                     <span className="text-zinc-200">{PART_LABELS[p.id] ?? p.id}</span>
-                    {off ? <EyeOff className="size-3.5 text-zinc-500" /> : <Eye className="size-3.5 text-zinc-500" />}
-                  </button>
+                  </PartToggle>
                 );
               })}
             </div>
@@ -500,20 +469,7 @@ export default function StampApp({ modeTabs }: { modeTabs: ReactNode }) {
             <Upload className="mr-2 size-4" /> Drop an SVG
           </div>
         )}
-      </main>
-    </div>
-  );
-}
-
-function ViewButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className="flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
-    >
-      {children}
-    </button>
+      </SidebarInset>
+    </>
   );
 }

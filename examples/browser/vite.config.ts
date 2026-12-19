@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     // Use the library's source directly, so changes to it show up without a build step.
     alias: [
+      { find: '@', replacement: resolve(import.meta.dirname, 'src') },
       { find: /^textrude$/, replacement: resolve(repoRoot, 'src/index.ts') },
       { find: /^textrude\/(.+)$/, replacement: resolve(repoRoot, 'src/$1.ts') },
     ],

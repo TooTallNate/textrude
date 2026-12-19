@@ -1,81 +1,117 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Plus, X } from 'lucide-react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { Eye, EyeOff, Info, Plus, TriangleAlert, X } from 'lucide-react';
+import { HexColorPicker } from 'react-colorful';
+import type { LogEvent } from 'textrude';
 import { cn } from '../lib/utils';
+import { Alert, AlertAction, AlertDescription } from './ui/alert';
+import { Button } from './ui/button';
+import { Field, FieldGroup, FieldLabel } from './ui/field';
+import { Input } from './ui/input';
+import { NativeSelect } from './ui/native-select';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from './ui/popover';
+import { Sidebar, SidebarGroup, SidebarGroupContent, useSidebar } from './ui/sidebar';
+import { Slider as Range } from './ui/slider';
+import { Switch as SwitchControl } from './ui/switch';
+import { Toggle } from './ui/toggle';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+
+export function EditorSidebar({ children }: { children: ReactNode }) {
+  // On phones keep the preview visible above the controls while editing.
+  const { isMobile } = useSidebar();
+  return (
+    <Sidebar collapsible={isMobile ? 'none' : 'offcanvas'} className="max-md:min-h-0 max-md:w-full max-md:flex-1" role="complementary" aria-label="Design settings">
+      {children}
+    </Sidebar>
+  );
+}
 
 export function Section({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
-    <section className="border-b border-zinc-800 px-4 py-4">
-      <div className="mb-3 flex h-6 items-center justify-between">
-        <h2 className="text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">{title}</h2>
+    <SidebarGroup className="gap-3 border-b p-4">
+      <div className="flex min-h-6 items-center justify-between">
+        <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{title}</h2>
         {right}
       </div>
-      <div className="space-y-3">{children}</div>
-    </section>
+      <SidebarGroupContent>
+        <FieldGroup className="gap-3">{children}</FieldGroup>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+const LabelId = createContext<string | undefined>(undefined);
+
+export function ViewButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
+  return <Button variant="ghost" size="sm" title={title} onClick={onClick}>{children}</Button>;
+}
+
+export function PreviewNotice({ error, notes, onDismiss }: { error?: string | null; notes: LogEvent[]; onDismiss?: () => void }) {
+  if (!error && !notes.length) return null;
+  return (
+    <Alert variant={error ? 'destructive' : 'default'} className="pointer-events-auto max-h-[25dvh] max-w-md overflow-y-auto">
+      {error || notes.some((n) => n.level === 'warn') ? <TriangleAlert /> : <Info />}
+      <AlertDescription>
+        {error && <div>{error}</div>}
+        {notes.map((n, i) => <div key={i}>{n.message}</div>)}
+      </AlertDescription>
+      {onDismiss && <AlertAction><Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={onDismiss}><X /></Button></AlertAction>}
+    </Alert>
+  );
+}
+
+export function PartToggle({ title, visible, onToggle, children }: {
+  title: string; visible: boolean; onToggle: () => void; children: ReactNode;
+}) {
+  return (
+    <Toggle
+      title={title} aria-label={title} pressed={visible} onPressedChange={onToggle}
+      variant="outline" size="sm" className={cn('gap-1.5 px-1.5 backdrop-blur', !visible && 'opacity-50')}
+    >
+      {children}
+      {visible ? <Eye data-icon="inline-end" /> : <EyeOff data-icon="inline-end" />}
+    </Toggle>
   );
 }
 
 export function Row({ label, children, hint }: { label: ReactNode; children: ReactNode; hint?: string }) {
+  const id = useId();
   return (
-    <div className="flex min-h-8 items-center justify-between gap-3">
-      <label className="shrink-0 text-sm text-zinc-300" title={hint}>
-        {label}
-      </label>
-      <div className="flex min-w-0 items-center justify-end gap-2">{children}</div>
-    </div>
+    <Field orientation="horizontal" aria-labelledby={id} className="min-h-8 justify-between">
+      <FieldLabel id={id} title={hint}>{label}</FieldLabel>
+      <LabelId.Provider value={id}>
+        <div className="flex min-w-0 items-center justify-end gap-2">{children}</div>
+      </LabelId.Provider>
+    </Field>
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:outline-none',
-        checked ? 'bg-sky-500' : 'bg-zinc-700',
-      )}
-    >
-      <span className={cn('inline-block size-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-4.5' : 'translate-x-0.5')} />
-    </button>
-  );
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return <SwitchControl checked={checked} onCheckedChange={onChange} aria-label={label} />;
 }
 
-const inputClass =
-  'h-8 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none';
-
-/** A number field that only reports valid numbers (null when cleared, if `nullable`). */
+/** Preserve partially typed numbers while only rendering valid values. */
 export function NumberInput({
-  value,
-  onChange,
-  min,
-  max,
-  step = 0.1,
-  placeholder,
-  nullable = false,
-  unit,
-  className,
+  value, onChange, min, max, step = 0.1, unit, placeholder, nullable, className,
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
   min?: number;
   max?: number;
   step?: number;
+  unit?: string;
   placeholder?: string;
   nullable?: boolean;
-  unit?: string;
   className?: string;
 }) {
   const [draft, setDraft] = useState(value == null ? '' : String(value));
   useEffect(() => {
-    if (value == null ? draft !== '' : Number(draft) !== value) setDraft(value == null ? '' : String(value));
+    setDraft((v) => value == null ? '' : Number(v) === value && v !== '' ? v : String(value));
   }, [value]);
   return (
-    <div className="relative">
-      <input
+    <div className="relative shrink-0">
+      <Input
         type="number"
+        aria-labelledby={useContext(LabelId)}
         inputMode="decimal"
         value={draft}
         min={min}
@@ -92,21 +128,14 @@ export function NumberInput({
           if (Number.isFinite(n) && (min == null || n >= min) && (max == null || n <= max)) onChange(n);
         }}
         onBlur={() => setDraft(value == null ? '' : String(value))}
-        className={cn(inputClass, 'w-20 tabular-nums', unit && 'pr-8', className)}
+        className={cn('w-20', unit && 'pr-8', className)}
       />
-      {unit && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-zinc-500">{unit}</span>}
+      {unit && <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-xs text-muted-foreground">{unit}</span>}
     </div>
   );
 }
 
-export function Slider({
-  value,
-  onChange,
-  min,
-  max,
-  step = 0.1,
-  unit,
-}: {
+export function Slider({ value, onChange, min, max, step = 0.1, unit }: {
   value: number;
   onChange: (v: number) => void;
   min: number;
@@ -116,150 +145,132 @@ export function Slider({
 }) {
   return (
     <>
-      <input
-        type="range"
+      <Range
+        aria-labelledby={useContext(LabelId)}
         min={min}
         max={max}
         step={step}
-        value={Math.min(max, Math.max(min, value))}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-28 accent-sky-500"
+        value={[Math.min(max, Math.max(min, value))]}
+        onValueChange={(v) => onChange(Array.isArray(v) ? v[0] : v)}
+        className="min-w-10 data-horizontal:w-28"
       />
       <NumberInput value={value} onChange={(v) => v != null && onChange(v)} min={min} step={step} unit={unit} />
     </>
   );
 }
 
-const HEX = /^#[0-9a-f]{6}$/i;
+type ColorProps = { value: string; onChange: (v: string) => void; disabled?: boolean };
 
-export function ColorInput({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+function HexInput({ value, onChange, disabled }: ColorProps) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <div className={cn('flex items-center gap-2', disabled && 'pointer-events-none opacity-40')}>
-      <label className="relative size-8 shrink-0 cursor-pointer overflow-hidden rounded-md border border-zinc-700" style={{ background: value }}>
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
-      </label>
-      <input
-        value={draft}
-        spellCheck={false}
-        onChange={(e) => {
-          const v = e.target.value.trim();
-          setDraft(v);
-          const hex = v.startsWith('#') ? v : `#${v}`;
-          if (HEX.test(hex)) onChange(hex.toLowerCase());
-        }}
-        onBlur={() => setDraft(value)}
-        className={cn(inputClass, 'w-22 font-mono text-xs')}
-      />
-    </div>
+    <Input
+      aria-label="Hex color"
+      value={draft}
+      disabled={disabled}
+      spellCheck={false}
+      onChange={(e) => {
+        const v = e.target.value.trim();
+        setDraft(v);
+        const hex = v.startsWith('#') ? v : `#${v}`;
+        if (/^#[0-9a-f]{6}$/i.test(hex)) onChange(hex.toLowerCase());
+      }}
+      onBlur={() => setDraft(value)}
+      className="w-24"
+    />
   );
 }
 
-export function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
+function Swatch({ value, onChange, disabled, index, numbered }: ColorProps & { index?: number; numbered?: boolean }) {
+  const label = index == null ? 'Choose color' : `Choose ${numbered ? 'filament' : 'letter'} color ${index + 1}`;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button variant="outline" size="icon" />}
+        aria-label={label}
+        title={value}
+        disabled={disabled}
+        style={{ background: value, color: luminance(value) > 0.5 ? '#000' : '#fff' }}
+      >
+        {numbered && index != null && index + 1}
+      </PopoverTrigger>
+      <PopoverContent className="w-fit max-w-[95vw]">
+        <PopoverTitle className="sr-only">{label}</PopoverTitle>
+        <HexColorPicker color={value} onChange={onChange} />
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Hex</span>
+          <HexInput value={value} onChange={onChange} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function ColorInput(props: ColorProps) {
+  return <><Swatch {...props} /><HexInput {...props} /></>;
+}
+
+export function Segmented<T extends string>({ value, options, onChange }: {
   value: T;
   options: { value: T; label: ReactNode; title?: string }[];
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="inline-flex rounded-md border border-zinc-700 bg-zinc-900 p-0.5">
+    <ToggleGroup
+      variant="outline" size="sm" spacing={0} value={[value]}
+      aria-labelledby={useContext(LabelId)}
+      onValueChange={([next]) => { if (next != null) onChange(next as T); }}
+    >
       {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          title={o.title}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            'flex h-6.5 min-w-8 cursor-pointer items-center justify-center rounded px-2 text-xs transition-colors',
-            value === o.value ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200',
-          )}
-        >
-          {o.label}
-        </button>
+        <ToggleGroupItem key={o.value} value={o.value} title={o.title}>{o.label}</ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
-export function ToggleButton({
-  pressed,
-  onChange,
-  title,
-  children,
-}: {
+export function ToggleButton({ pressed, onChange, title, children }: {
   pressed: boolean;
   onChange: (v: boolean) => void;
   title: string;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      aria-pressed={pressed}
-      onClick={() => onChange(!pressed)}
-      className={cn(
-        'flex size-8 cursor-pointer items-center justify-center rounded-md border transition-colors',
-        pressed ? 'border-sky-500 bg-sky-500/15 text-sky-300' : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200',
-      )}
-    >
+    <Toggle variant="outline" title={title} aria-label={title} pressed={pressed} onPressedChange={onChange}>
       {children}
-    </button>
+    </Toggle>
   );
 }
 
 export function Select({ value, onChange, children, className }: { value: string; onChange: (v: string) => void; children: ReactNode; className?: string }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(inputClass, 'cursor-pointer pr-7', className)}>
+    <NativeSelect aria-labelledby={useContext(LabelId)} value={value} onChange={(e) => onChange(e.target.value)} className={cn('min-w-0', className)}>
       {children}
-    </select>
+    </NativeSelect>
   );
 }
 
 /** An editable list of colors (e.g. filament slots). */
 export function ColorList({ colors, onChange, numbered }: { colors: string[]; onChange: (v: string[]) => void; numbered?: boolean }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-3">
       {colors.map((c, i) => (
         <div key={i} className="group relative">
-          <label
-            className="relative flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-zinc-700 text-[10px] font-semibold"
-            style={{ background: c, color: luminance(c) > 0.5 ? '#000' : '#fff' }}
-            title={c}
-          >
-            {numbered ? i + 1 : null}
-            <input
-              type="color"
-              value={c}
-              onChange={(e) => onChange(colors.map((x, j) => (j === i ? e.target.value : x)))}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            />
-          </label>
+          <Swatch value={c} index={i} numbered={numbered} onChange={(v) => onChange(colors.map((x, j) => j === i ? v : x))} />
           {colors.length > 1 && (
-            <button
-              type="button"
-              aria-label="Remove color"
+            <Button
+              variant="secondary" size="icon-xs" aria-label={`Remove color ${i + 1}`}
               onClick={() => onChange(colors.filter((_, j) => j !== i))}
-              className="absolute -top-1.5 -right-1.5 hidden size-4 cursor-pointer items-center justify-center rounded-full bg-zinc-600 text-white group-hover:flex hover:bg-red-500"
+              className="absolute -top-2 -right-2 size-5 rounded-full pointer-fine:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
             >
-              <X className="size-3" />
-            </button>
+              <X />
+            </Button>
           )}
         </div>
       ))}
-      <button
-        type="button"
-        aria-label="Add color"
-        onClick={() => onChange([...colors, colors[colors.length - 1] ?? '#ffffff'])}
-        className="flex size-8 cursor-pointer items-center justify-center rounded-md border border-dashed border-zinc-600 text-zinc-400 hover:border-zinc-400 hover:text-zinc-200"
-      >
-        <Plus className="size-4" />
-      </button>
+      <Button variant="outline" size="icon" aria-label="Add color" onClick={() => onChange([...colors, colors[colors.length - 1] ?? '#ffffff'])}>
+        <Plus />
+      </Button>
     </div>
   );
 }

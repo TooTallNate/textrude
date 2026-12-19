@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { zipSync } from 'fflate';
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, Bold, Box, Eye, EyeOff, Info, Italic, LoaderCircle, Rotate3d,
-  FileDown, FileUp, Plus, Strikethrough, TriangleAlert, Underline, Upload, X,
+  AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, Bold, Box, Italic, Rotate3d,
+  FileDown, FileUp, Plus, Strikethrough, Underline, Upload, X,
 } from 'lucide-react';
 import type { LogEvent } from 'textrude';
 import { PRINTERS } from 'textrude/printers';
 import { Viewer, type ViewerHandle } from './components/Viewer';
 import { FontBook } from './components/FontBook';
 import { deleteFont, loadFonts, saveFont } from './fontStore';
-import { ColorInput, ColorList, luminance, NumberInput, Row, Section, Segmented, Select, Slider, Switch, ToggleButton } from './components/ui';
+import {
+  ColorInput, ColorList, EditorSidebar, luminance, NumberInput, PartToggle, PreviewNotice,
+  Row, Section, Segmented, Select, Slider, Switch, ToggleButton, ViewButton,
+} from './components/ui';
+import { Spinner } from './components/ui/spinner';
+import { Button } from './components/ui/button';
+import { SidebarContent, SidebarHeader, SidebarInset, SidebarTrigger } from './components/ui/sidebar';
+import { Textarea } from './components/ui/textarea';
 import {
   BUNDLED, CATEGORIES, EMOJI_FONTS, bundledFile, canUseLocalFonts, fontUrl, localFamilies, pickLocalFace, type FontRef, type LocalFace, type UploadedFont,
 } from './fonts';
@@ -68,7 +75,7 @@ export default function App({ modeTabs }: { modeTabs?: ReactNode }) {
     );
     return () => { cancelled = true; };
   }, []);
-  if (!library) return <div className="grid h-dvh place-items-center"><LoaderCircle className="size-5 animate-spin" aria-label="Loading fonts" /></div>;
+  if (!library) return <div className="grid h-dvh w-full place-items-center"><Spinner aria-label="Loading fonts" /></div>;
   return <Editor modeTabs={modeTabs} {...library} />;
 }
 
@@ -332,10 +339,10 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
   const urlFonts = [...new Set(s.texts.flatMap((x) => (x.font.kind === 'url' ? [x.font.url] : [])))];
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
+    <>
       {/* Controls */}
-      <aside className="order-2 flex min-h-0 flex-1 flex-col border-zinc-800 bg-zinc-950 lg:order-1 lg:w-[380px] lg:flex-none lg:border-r">
-        <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+      <EditorSidebar>
+        <SidebarHeader className="flex-row items-center justify-between border-b px-4 py-3">
           <div>
             <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight">
               <Box className="size-4.5 text-sky-400" /> textrude
@@ -354,65 +361,60 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
               <GitHubIcon className="size-4.5" />
             </a>
           </div>
-        </header>
+        </SidebarHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <SidebarContent className="gap-0">
           <Section
             title={s.texts.length > 1 ? `Texts (${s.texts.length})` : 'Text'}
             right={
-              <button
-                type="button"
+              <Button
+                variant="ghost" size="xs"
                 onClick={addText}
                 title="Add another text: a separate object on the plate, starting with this text's style"
-                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
               >
-                <Plus className="size-3.5" /> Add text
-              </button>
+                <Plus data-icon="inline-start" /> Add text
+              </Button>
             }
           >
             {s.texts.length > 1 && (
-              <div className="space-y-1.5">
+              <div className="flex flex-col items-start gap-1.5">
                 <div className="flex flex-wrap gap-1.5">
                   {s.texts.map((x, i) => (
                     <div
                       key={i}
                       className={cn(
-                        'flex max-w-full items-center rounded-md border text-xs transition-colors',
-                        i === index ? 'border-sky-500 bg-sky-500/15 text-sky-100' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500',
+                        'flex max-w-full items-center rounded-md border',
+                        i === index && 'border-primary bg-primary/15',
                       )}
                     >
-                      <button type="button" onClick={() => setSelected(i)} className="flex min-w-0 cursor-pointer items-center gap-1.5 py-1 pl-2">
-                        <span className="text-zinc-500 tabular-nums">{i + 1}</span>
+                      <Button variant="ghost" size="xs" aria-pressed={i === index} onClick={() => setSelected(i)}>
+                        <span className="text-muted-foreground tabular-nums">{i + 1}</span>
                         <span className="max-w-32 truncate">{preview(x.text)}</span>
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="ghost" size="icon-xs"
                         aria-label={`Remove text ${i + 1}`}
                         title="Remove"
                         onClick={() => removeText(i)}
-                        className="cursor-pointer px-1.5 py-1 text-zinc-500 hover:text-red-400"
                       >
-                        <X className="size-3" />
-                      </button>
+                        <X />
+                      </Button>
                     </div>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={applyStyleToAll}
-                  className="cursor-pointer text-xs text-zinc-500 underline-offset-2 hover:text-zinc-200 hover:underline"
-                >
+                <Button variant="link" size="xs" onClick={applyStyleToAll}>
                   Apply this text's style to all texts
-                </button>
+                </Button>
               </div>
             )}
-            <textarea
+            <Textarea
+              aria-label="Text"
               value={t.text}
               onChange={(e) => setT('text', e.target.value)}
               rows={Math.min(6, Math.max(2, t.text.split('\n').length))}
               spellCheck={false}
               placeholder="Type something…"
-              className="w-full resize-y rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
+              className="max-h-48 resize-y"
             />
             <Row label="Font">
               <Select
@@ -468,15 +470,14 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
                   {canUseLocalFonts && !localFonts && <option value="action:local">Use installed fonts…</option>}
                 </optgroup>
               </Select>
-              <button
-                type="button"
+              <Button
+                variant="outline" size="icon"
                 title="Upload a font file (TTF, OTF, WOFF, WOFF2, TTC, or a BMFont .fnt with its pages or as a .zip), or drop one anywhere"
                 aria-label="Upload a font file"
                 onClick={() => fileInput.current?.click()}
-                className="flex size-8 cursor-pointer items-center justify-center rounded-md border border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
               >
-                <Upload className="size-4" />
-              </button>
+                <Upload />
+              </Button>
               <FontBook
                 fonts={uploads}
                 selected={t.font.kind === 'upload' ? t.font.id : undefined}
@@ -788,19 +789,15 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
             )}
             <div className="grid grid-cols-3 gap-2 pt-1">
               {(['3mf', 'svg', 'png'] as const).map((format) => (
-                <button
+                <Button
                   key={format}
-                  type="button"
+                  size="lg" variant={format === '3mf' ? 'default' : 'outline'}
                   disabled={!model || busy || !!exporting}
                   onClick={() => exportAs(format)}
-                  className={cn(
-                    'flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-colors disabled:cursor-default disabled:opacity-50',
-                    format === '3mf' ? 'bg-sky-500 text-white hover:bg-sky-400' : 'border border-zinc-700 text-zinc-200 hover:bg-zinc-800',
-                  )}
                 >
-                  {exporting === format ? <LoaderCircle className="size-4 animate-spin" /> : <ArrowDownToLine className="size-4" />}
+                  {exporting === format ? <Spinner data-icon="inline-start" /> : <ArrowDownToLine data-icon="inline-start" />}
                   {format.toUpperCase()}
-                </button>
+                </Button>
               ))}
             </div>
           </Section>
@@ -810,21 +807,16 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
               The same JSON the CLI reads with <code className="text-zinc-400">textrude --config</code>. Bundled fonts are saved as URLs, so the file works anywhere.
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={saveConfig}
-                className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-zinc-700 text-sm font-medium text-zinc-200 hover:bg-zinc-800"
-              >
-                <FileDown className="size-4" /> Save
-              </button>
-              <button
-                type="button"
+              <Button variant="outline" onClick={saveConfig}>
+                <FileDown data-icon="inline-start" /> Save
+              </Button>
+              <Button
+                variant="outline"
                 onClick={() => configInput.current?.click()}
                 title="Load a config file (or drop one anywhere, together with any font files it uses)"
-                className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-zinc-700 text-sm font-medium text-zinc-200 hover:bg-zinc-800"
               >
-                <FileUp className="size-4" /> Load
-              </button>
+                <FileUp data-icon="inline-start" /> Load
+              </Button>
               <input
                 ref={configInput}
                 type="file"
@@ -838,7 +830,7 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
             </div>
           </Section>
 
-          <footer className="space-y-1 px-4 py-4 text-[11px] leading-relaxed text-zinc-500">
+          <footer className="flex flex-col gap-1 p-4 text-xs leading-relaxed text-muted-foreground">
             <p>Everything runs in your browser. Fonts and designs never leave your device.</p>
             <p>
               Fonts from{' '}
@@ -860,14 +852,14 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
               ))}
             </p>
           </footer>
-        </div>
-      </aside>
+        </SidebarContent>
+      </EditorSidebar>
 
       {/* Preview */}
-      <main className="relative order-1 h-[45dvh] shrink-0 bg-zinc-900 lg:order-2 lg:h-auto lg:flex-1">
+      <SidebarInset className="min-w-0 max-md:h-[45dvh] max-md:flex-none">
         <Viewer ref={viewer} model={model} hidden={hidden} bed={bed} />
 
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-3">
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
           <div className="pointer-events-auto flex flex-col gap-1 rounded-lg bg-zinc-950/70 px-3 py-2 text-xs text-zinc-300 backdrop-blur">
             {model ? (
               <>
@@ -885,7 +877,8 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
             )}
           </div>
           <div className="pointer-events-auto flex items-center gap-1 rounded-lg bg-zinc-950/70 p-1 backdrop-blur">
-            {busy && <LoaderCircle className="mx-1.5 size-4 animate-spin text-zinc-400" aria-label="Rendering" />}
+            <SidebarTrigger className="hidden md:inline-flex" title="Toggle settings (Ctrl/⌘ B)" />
+            {busy && <Spinner className="mx-1.5" aria-label="Rendering" />}
             <ViewButton title="Reset view" onClick={() => viewer.current?.fit('perspective')}>
               <Rotate3d className="size-4" />
             </ViewButton>
@@ -902,51 +895,21 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
         </div>
 
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-start gap-2">
-          {configNotes.length > 0 && (
-            <div className="pointer-events-auto flex max-w-md gap-2 rounded-lg bg-zinc-950/80 px-3 py-2 text-xs text-amber-300 backdrop-blur">
-              <div className="space-y-1">
-                {configNotes.map((n, i) => (
-                  <p key={i} className="flex gap-2">
-                    <TriangleAlert className="mt-px size-3.5 shrink-0" /> {n}
-                  </p>
-                ))}
-              </div>
-              <button type="button" aria-label="Dismiss" onClick={() => setConfigNotes([])} className="h-fit cursor-pointer text-zinc-500 hover:text-zinc-200">
-                <X className="size-3.5" />
-              </button>
-            </div>
-          )}
-          {(error || notes.length > 0 || tooManyColors) && (
-            <div className="pointer-events-auto max-w-md space-y-1 rounded-lg bg-zinc-950/80 px-3 py-2 text-xs backdrop-blur">
-              {error && (
-                <p className="flex gap-2 text-red-300">
-                  <TriangleAlert className="mt-px size-3.5 shrink-0" /> {error}
-                </p>
-              )}
-              {tooManyColors && (
-                <p className="flex gap-2 text-amber-300">
-                  <TriangleAlert className="mt-px size-3.5 shrink-0" />
-                  {filaments} filaments, but the {printer!.label} has {printer!.toolheads} toolheads. Lower “Max colors” or map to your filaments.
-                </p>
-              )}
-              {notes.map((n, i) => (
-                <p key={i} className={cn('flex gap-2', n.level === 'warn' ? 'text-amber-300' : 'text-zinc-400')}>
-                  {n.level === 'warn' ? <TriangleAlert className="mt-px size-3.5 shrink-0" /> : <Info className="mt-px size-3.5 shrink-0" />}
-                  {n.message}
-                </p>
-              ))}
-            </div>
-          )}
+          <PreviewNotice notes={configNotes.map((message) => ({ level: 'warn', message }))} onDismiss={() => setConfigNotes([])} />
+          <PreviewNotice error={error} notes={tooManyColors ? [{
+            level: 'warn',
+            message: `${filaments} filaments, but the ${printer!.label} has ${printer!.toolheads} toolheads. Lower “Max colors” or map to your filaments.`,
+          }, ...notes] : notes} />
           {model && (
             <div className="pointer-events-auto flex max-w-full flex-wrap gap-1.5">
               {partChips.map((p) => {
                 const off = hidden.has(p.id);
                 return (
-                  <button
+                  <PartToggle
                     key={p.id}
-                    type="button"
+                    visible={!off}
                     title={`${p.id}: filament ${p.filament}, ${p.height} mm${off ? ' (hidden)' : ''}`}
-                    onClick={() =>
+                    onToggle={() =>
                       setHidden((h) => {
                         const next = new Set(h);
                         if (off) next.delete(p.id);
@@ -954,10 +917,6 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
                         return next;
                       })
                     }
-                    className={cn(
-                      'flex cursor-pointer items-center gap-1.5 rounded-md bg-zinc-950/70 py-1 pr-1.5 pl-1 text-xs sm:gap-2 sm:pr-2 backdrop-blur transition-opacity hover:bg-zinc-950',
-                      off && 'opacity-50',
-                    )}
                   >
                     <span
                       className="flex size-5 items-center justify-center rounded text-[10px] font-semibold ring-1 ring-white/15"
@@ -969,8 +928,7 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
                       {p.roles.map((r) => ROLE_LABELS[r] ?? r).join(' + ')}{p.id.startsWith('back ') && ' (back)'}
                     </span>
                     <span className="hidden font-mono text-[10px] text-zinc-500 sm:inline">{p.color}</span>
-                    {off ? <EyeOff className="size-3.5 text-zinc-500" /> : <Eye className="size-3.5 text-zinc-500" />}
-                  </button>
+                  </PartToggle>
                 );
               })}
             </div>
@@ -982,21 +940,8 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
             <Upload className="mr-2 size-4" /> Drop a font file or a config file
           </div>
         )}
-      </main>
-    </div>
-  );
-}
-
-function ViewButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      className="flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-md px-2 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
-    >
-      {children}
-    </button>
+      </SidebarInset>
+    </>
   );
 }
 

@@ -4,7 +4,9 @@ import { Cookie, Type } from 'lucide-react';
 import './app.css';
 import App from './App';
 import StampApp from './StampApp';
-import { cn } from './lib/utils';
+import { SidebarProvider } from './components/ui/sidebar';
+import { TooltipProvider } from './components/ui/tooltip';
+import { Segmented } from './components/ui';
 
 type Mode = 'text' | 'stamp';
 
@@ -23,36 +25,20 @@ function Root() {
     setMode(next);
   };
   const tabs = (
-    <div className="inline-flex rounded-md border border-zinc-700 bg-zinc-900 p-0.5" role="tablist">
-      {(
-        [
-          ['text', 'Text', Type],
-          ['stamp', 'Stamp', Cookie],
-        ] as const
-      ).map(([value, label, Icon]) => (
-        <button
-          key={value}
-          type="button"
-          role="tab"
-          aria-selected={mode === value}
-          title={value === 'text' ? 'Text and emoji to multi-color prints' : 'An SVG to a cookie stamp and cutter'}
-          onClick={() => switchTo(value)}
-          className={cn(
-            'flex h-6.5 cursor-pointer items-center gap-1 rounded px-2 text-xs whitespace-nowrap transition-colors',
-            mode === value ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200',
-          )}
-        >
-          <Icon className="size-3.5" />
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented<Mode> value={mode} onChange={switchTo} options={[
+      { value: 'text', label: <><Type /> Text</>, title: 'Text and emoji to multi-color prints' },
+      { value: 'stamp', label: <><Cookie /> Stamp</>, title: 'An SVG to a cookie stamp and cutter' },
+    ]} />
   );
   return mode === 'stamp' ? <StampApp modeTabs={tabs} /> : <App modeTabs={tabs} />;
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    <TooltipProvider>
+      <SidebarProvider className="h-dvh flex-col-reverse overflow-hidden md:flex-row">
+        <Root />
+      </SidebarProvider>
+    </TooltipProvider>
   </StrictMode>,
 );
