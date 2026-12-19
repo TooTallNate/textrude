@@ -224,6 +224,19 @@ export function splitOutline(svg: ParsedSvg): { outline: Shape; design: Shape; b
   const all = union(...svg.shapes.map((s) => s.shape));
   if (!all.length) throw new TextrudeError('the SVG has no filled shapes or strokes');
   const outline = filled(all);
+  // Text mode exports adjacent color regions, not overlapping artwork. Merging the
+  // letters with their outline fills in the entire design. Use the exported part
+  // roles (including a plate's optional t1-, t2-, ... prefix) instead of colors.
+  const partId = /^(?:t\d+-)?((?:(?:text|color|stroke|background|bridge|hanger)-)+)[0-9a-f]{6}$/;
+  const roles = svg.shapes.map(({ tag, id }) => tag === 'path' ? id?.match(partId)?.[1]?.split('-') : undefined);
+  if (roles.every((r) => r !== undefined)) {
+    const letters = svg.shapes.filter((_, i) => roles[i]!.includes('text') || roles[i]!.includes('color'));
+    const background = roles.some((r) => r.includes('background'));
+    const stroke = roles.some((r) => r.includes('stroke'));
+    if (letters.length && letters.length < roles.length && (background || stroke)) {
+      return { outline, design: union(...letters.map((l) => l.shape)), background, ring: !background };
+    }
+  }
   const outlineArea = area(outline);
   let background = -1;
   let ring = false;

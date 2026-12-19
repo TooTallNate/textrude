@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SCALE, area, bbox } from '../src/geometry.js';
+import { SCALE, area, bbox, components, difference } from '../src/geometry.js';
+import { textrude } from '../src/render.js';
 import type { Shape } from '../src/types.js';
 import { parseXml } from '../src/xml.js';
 import { parsePathData, parseSvg, parseTransform } from '../src/svg-input.js';
@@ -11,7 +12,7 @@ import { cookieStamp, splitOutline, type CookieStampOptions, type StampPart } fr
 import { buildSolid, checkManifold, writeStl } from '../src/mesh.js';
 import type { Mesh } from '../src/threemf.js';
 import { run } from '../src/cli.js';
-import { checkMeshes, unzip3mf } from './helpers.js';
+import { INTER, checkMeshes, unzip3mf } from './helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SNOWFLAKE = path.join(here, '..', 'examples', 'stamps', 'snowflake.svg');
@@ -194,6 +195,26 @@ describe('outline', () => {
     expect(background).toBe(false);
     expect(area(outline)).toBeCloseTo(6400, 3);
     expect(area(design)).toBeCloseTo(4800, 3);
+  });
+
+  it.each([
+    { color: 'white', strokeColor: 'black', strokeWidth: 2 },
+    { color: 'black', strokeColor: 'white', strokeWidth: 2 },
+    { color: 'white', background: 'navy', strokeWidth: 2 },
+    { letterColors: ['red', 'blue'], background: 'white' },
+  ])('uses Text mode lettering as the stamp design, keeping the surrounding plate or outline ($color, $background)', async (options) => {
+    const text = await textrude('Rob', { font: INTER, ...options });
+    const svg = text.toSVG();
+    const parsed = parseSvg(svg);
+    const { outline, design } = splitOutline(parsed);
+    const letters = parsed.shapes.filter((s) => s.id?.startsWith('text-')).flatMap((s) => s.shape);
+    expect(difference(design, letters)).toEqual([]);
+    expect(difference(letters, design)).toEqual([]);
+    expect(area(outline)).toBeGreaterThan(area(design));
+    const stamp = cookieStamp(svg, { handle: 'none', cutter: false });
+    expect(stamp.options.margin).toBe(0);
+    expect(components(stamp.design)).toHaveLength(3);
+    expect(area(stamp.design)).toBeCloseTo(area(letters), 2);
   });
 
   it('scales to --size and adds a margin when there is no background', () => {
