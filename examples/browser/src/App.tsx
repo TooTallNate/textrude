@@ -531,6 +531,9 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
             <Row label="Size" hint="The font's em size">
               <Slider value={t.size} onChange={(v) => setT('size', v)} min={5} max={80} step={0.5} unit="mm" />
             </Row>
+            <Row label="Text height" hint={t.background && t.raised ? 'How far the letters stand above the plate' : 'Thickness of the letters'}>
+              <Slider value={t.textHeight} onChange={(v) => setT('textHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
+            </Row>
             <Row label="Letter spacing">
               <Slider value={t.letterSpacing} onChange={(v) => setT('letterSpacing', v)} min={-2} max={10} step={0.1} unit="mm" />
             </Row>
@@ -587,6 +590,9 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
                 <Row label="Width">
                   <Slider value={t.strokeWidth} onChange={(v) => setT('strokeWidth', v)} min={0.1} max={8} step={0.1} unit="mm" />
                 </Row>
+                <Row label="Outline height" hint={t.background && t.raised ? 'How far the outline stands above the plate' : 'Thickness of the outline'}>
+                  <Slider value={t.strokeHeight} onChange={(v) => setT('strokeHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
+                </Row>
                 {t.background && (
                   <Row label="Same as background">
                     <Switch checked={t.strokeMatchesBackground} onChange={(v) => setT('strokeMatchesBackground', v)} label="Same color as the background" />
@@ -629,6 +635,9 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
               <>
                 <Row label="Color">
                   <ColorInput value={t.backgroundColor} onChange={(v) => setT('backgroundColor', v)} />
+                </Row>
+                <Row label="Plate height" hint="Thickness of the background plate">
+                  <Slider value={t.backgroundHeight} onChange={(v) => setT('backgroundHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
                 </Row>
                 <Row label="Padding">
                   <NumberInput value={t.backgroundPadding} onChange={(v) => setT('backgroundPadding', v)} min={0} nullable placeholder={String(t.size * 0.25)} unit="mm" />
@@ -732,22 +741,6 @@ function Editor({ modeTabs, fonts, warning }: { modeTabs?: ReactNode; fonts: Upl
                   <Slider value={t.hangerOffset} onChange={(v) => setT('hangerOffset', v)} min={-40} max={40} step={0.5} unit="mm" />
                 </Row>
               </>
-            )}
-          </Section>
-
-          <Section title="Heights">
-            <Row label="Text height" hint={t.background && t.raised ? 'How far the letters stand above the plate' : 'Thickness of the letters'}>
-              <Slider value={t.textHeight} onChange={(v) => setT('textHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
-            </Row>
-            {t.strokeWidth > 0 && (
-              <Row label="Outline height" hint={t.background && t.raised ? 'How far the outline stands above the plate' : 'Thickness of the outline'}>
-                <Slider value={t.strokeHeight} onChange={(v) => setT('strokeHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
-              </Row>
-            )}
-            {t.background && (
-              <Row label="Plate height" hint="Thickness of the background plate">
-                <Slider value={t.backgroundHeight} onChange={(v) => setT('backgroundHeight', v)} min={0.1} max={10} step={0.1} unit="mm" />
-              </Row>
             )}
           </Section>
 
