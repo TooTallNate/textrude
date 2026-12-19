@@ -1,5 +1,0 @@
----
-'textrude': minor
----
-
-Hanger loops: `--hanger` (`hanger: true`) puts a ring on top of the design, to hang it, e.g. as a Christmas tree ornament. The ring is fused to the background plate, or else to the outline or letters it sits on, in the same color and as thick, so it prints flat in one piece with no supports. `--hanger-hole` sets the hole's diameter (4 mm), `--hanger-width` the width of the ring (2.5 mm), `--hanger-position center|left|right` where along the top it goes, and `--hanger-offset` moves it sideways. `--hangers <n>` (`hangerCount`) makes several loops, evenly spaced along the top, with the outer ones `--hanger-edge` mm in from the ends (`hangerEdge`, default the loop's outer radius plus 3 mm); if they don't fit, the outer ones move toward the ends, or fewer are made, with a warning. Over a gap between words or a pointed letter, a ring moves over a little to where it can hold on well, and it warns when it can only join at a thin spot. Parts holding a loop have a `hanger` role, and results have a new `hangers` array with each hole's position. The web app has a matching "Hanger loop" section, with the number of loops and their edge padding.
